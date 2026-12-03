@@ -3,7 +3,7 @@ name: reels-editorial
 description: Формат «Editorial» (журнальный) для рилсов Анелии — кадр целиком, лицо открыто; субтитры на тёмной плашке с тонкой терракотовой линией под подбородком; вставки на мягкой кремовой карточке над головой; крупная цифра шага с засечками рядом с лицом. Тот же plan.json, что для «Студии». Use when the user says «editorial», «эдиториал», «журнальный монтаж», «/reels-editorial», «как в рилсе DfnVtk0PYXe».
 ---
 
-# Формат «Editorial» (на пробе, ЖДЁТ УТВЕРЖДЕНИЯ)
+# Формат «Editorial» (утверждён 2026-12-03 на видео IMG_4964)
 
 Это настройка скилла `reels-montage`: стиль **`editorial`**. Рецепт — `video-director/recipes/editorial-talking-head/README.md`.
 
