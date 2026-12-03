@@ -515,10 +515,17 @@ def main():
             cy0 = int(min(max(fy + fh / 2 - style["split_y"] * 0.46, 0), style["height"] - style["split_y"]))
         face_y = fy - cy0 + style["split_y"] + fh * 0.55
         left, right = fx - 90, style["width"] - (fx + fw) - 90
-        if max(left, right) >= 230:
+        pref = plan.get("sub_side_pref", style.get("sub_side_pref", "auto"))   # "right" | "left" | "auto"
+        if pref == "right" and right >= 170:
+            on_left = False
+        elif pref == "left" and left >= 170:
+            on_left = True
+        else:
             on_left = left >= right * 0.8
-            style["side_sub"] = {"x": 60 if on_left else fx + fw + 30, "y": int(face_y), "w": int(max(left, right)),
-                                 "align": 4 if on_left else 4}
+        if max(left, right) >= 170:
+            x0 = 60 if on_left else fx + fw + 30
+            free = left if on_left else min(right, style.get("ig_right_edge", 920) - x0)   # stay clear of Instagram's like/comment buttons
+            style["side_sub"] = {"x": x0, "y": int(face_y), "w": int(max(free, 150)), "align": 4}
             print(f"Субтитры на панели-сценах: сбоку {'слева' if on_left else 'справа'} от лица")
     if plan.get("split_crop_y") is None and face:   # split scenes: the top strip always holds the whole face
         fx, fy, fw, fh = face

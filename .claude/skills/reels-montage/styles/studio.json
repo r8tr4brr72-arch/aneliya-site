@@ -90,5 +90,6 @@
   "music_scale": "pentatonic",
   "sub_side": true,
   "sub_side_size": 40,
-  "strip_look": "eq=saturation=1.22:contrast=1.04:brightness=-0.01,vignette=angle=0.6"
+  "strip_look": "eq=saturation=1.22:contrast=1.04:brightness=-0.01,vignette=angle=0.6",
+  "sub_side_pref": "right"
 }
