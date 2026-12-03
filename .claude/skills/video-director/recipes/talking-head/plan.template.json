@@ -1,0 +1,32 @@
+{
+  "style": "terra",
+  "split_crop_y": 470,
+  "headers": [
+    {"at": 0, "text": "Хук-вопрос ≤ 5 слов"},
+    {"at": 0, "text": "Приём 1 · слово"},
+    {"at": 0, "text": "Приём 2 · слово"},
+    {"at": 0, "text": "Приём 3 · слово"},
+    {"at": 0, "text": "Вывод ≤ 4 слов"}
+  ],
+  "chapters": [
+    {"at": 0, "num": "Приём 1", "title": "Слово"},
+    {"at": 0, "num": "Приём 2", "title": "Слово"},
+    {"at": 0, "num": "Приём 3", "title": "Слово"}
+  ],
+  "scenes": [
+    {"at": 0, "until": 0, "layout": "overlay", "items": [
+      {"type": "chat", "at": 0, "user": "промпт из речи", "reply": "короткий живой ответ ИИ", "label": "ИИ"}]},
+    {"at": 0, "until": 0, "layout": "split", "items": [
+      {"type": "bars", "at": 0, "bars": [{"label": "мало", "value": 0.25, "at": 0}, {"label": "много", "value": 1.0, "at": 0}]}]},
+    {"at": 0, "until": 0, "layout": "split", "items": [
+      {"type": "flow", "at": 0, "steps": [{"text": "шаг", "at": 0}, {"text": "шаг", "at": 0}, {"text": "итог", "at": 0}]}]}
+  ],
+  "highlight": [],
+  "replace": {},
+  "cards": [],
+  "stickers": [],
+  "cta": {"keyword": "Сохрани", "title": "", "subtitle": "чтобы попробовать сегодня", "bar_text": "", "final_seconds": 2.6, "hide_subs_on_final": true},
+  "music": "generate",
+  "sfx": true,
+  "keep": "← заполняет draft_plan.py; все at — секунды исходника"
+}
