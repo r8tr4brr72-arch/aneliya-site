@@ -45,6 +45,8 @@ def key_moments(plan: dict, tl: Timeline) -> list[tuple[float, str]]:
         marks.append((min(max(last + 0.6, s0 + 1.0), s1 - 0.15), f"{tag}: {what}"[:90]))
     for ch in plan.get("chapters", []):
         marks.append((tl.map(ch["at"]) + 0.5, f"заставка: {ch.get('num', '')} {ch.get('title', '')}"))
+    for b in plan.get("broll", []):
+        marks.append((tl.map(b["at"]) + 0.5, f"вставка-видео: {Path(b['file']).name}"))
     for c in plan.get("cards", []):
         marks.append((tl.map(c["at"]) + 0.8, f"карточка: {c.get('title', '')}"))
     cta = plan.get("cta") or {}

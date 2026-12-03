@@ -537,7 +537,41 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
     # overlay would pick the previous graphics frame: shift graphics half a frame earlier to keep them frame-exact
     fg.append(f"[1:v]setpts=PTS-0.5/(FRAME_RATE*TB)[gin]")
     fg.append(f"{cur}[gin]overlay=0:0:format=auto[gfx]")
-    fg.append("[gfx]ass=subs.ass:fontsdir=fonts,format=yuv420p[vout]")
+    cur = "[gfx]"
+    # b-roll cutaways (screen recording of the site, a clip from another reel): over the frame and the graphics,
+    # under the subtitles; the speaker's voice keeps going, the clip's own sound is dropped
+    for i, b in enumerate(plan.get("_broll_out", [])):
+        bp = Path(b["file"])
+        if not bp.is_absolute():
+            bp = (Path(plan["video"]).parent / bp).resolve()
+        if not bp.exists():
+            die(f"вставка-видео не найдена: {bp}")
+        s0, d = b["s0"], b["d"]
+        inputs += ["-ss", f"{float(b.get('from', 0)):.3f}", "-t", f"{d + 0.5:.3f}", "-i", str(bp)]
+        fade = min(0.15, d / 4)
+        cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
+        if b.get("fit") == "contain":   # horizontal clip: whole picture over a blurred copy of itself
+            fg.append(f"[{n_in}:v]fps={fps},setpts=PTS-STARTPTS,split[bra{i}][brb{i}]")
+            fg.append(f"[brb{i}]{cover},gblur=sigma=40[brbg{i}]")
+            fg.append(f"[bra{i}]scale={W}:{H}:force_original_aspect_ratio=decrease[brfg{i}]")
+            fg.append(f"[brbg{i}][brfg{i}]overlay=(W-w)/2:(H-h)/2,format=yuva420p[brc{i}]")
+        else:
+            fg.append(f"[{n_in}:v]fps={fps},setpts=PTS-STARTPTS,{cover},format=yuva420p[brc{i}]")
+        fg.append(f"[brc{i}]trim=duration={d:.3f},fade=t=in:st=0:d={fade:.3f}:alpha=1,"
+                  f"fade=t=out:st={d - fade:.3f}:d={fade:.3f}:alpha=1,setpts=PTS+{s0:.4f}/TB[br{i}]")
+        fg.append(f"{cur}[br{i}]overlay=0:0:eof_action=pass:enable='between(t,{s0:.4f},{s0 + d:.4f})'[bv{i}]")
+        cur, n_in = f"[bv{i}]", n_in + 1
+        if b.get("label"):
+            lab = wd / f"broll_label_{i}.png"
+            import graphics as g
+            im = g.header_caps(style, b["label"])
+            im = im[0] if isinstance(im, tuple) else im
+            im.save(lab)
+            inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", lab.name]
+            ly = int(style.get("header_y", 240))
+            fg.append(f"{cur}[{n_in}:v]overlay=(W-w)/2:{ly}:enable='between(t,{s0:.4f},{s0 + d:.4f})'[bl{i}]")
+            cur, n_in = f"[bl{i}]", n_in + 1
+    fg.append(f"{cur}ass=subs.ass:fontsdir=fonts,format=yuv420p[vout]")
 
     fg.append("[0:a]asplit=2[voice][sc]")
     mix = ["[voice]"]
@@ -663,6 +697,13 @@ def main():
         print("Субтитры:", place_subtitles(style, face))
     cta = plan.get("cta") or {}
     sub_end = tl.duration - (float(cta.get("final_seconds", 0) or 0) if cta.get("keyword") and cta.get("hide_subs_on_final", style.get("hide_subs_on_final")) else 0)
+    plan["_broll_out"] = []
+    for b in plan.get("broll", []):   # map b-roll moments to output time
+        s0 = tl.map(b["at"])
+        d = float(b["dur"]) if b.get("dur") else max(0.5, tl.map(b["until"]) - s0)
+        d = min(d, tl.duration - s0)
+        if d > 0.3:
+            plan["_broll_out"].append({**b, "s0": s0, "d": d})
     comp = Compositor(style["width"], style["height"], style["fps"])
     splits = build_scenes(comp, plan, style, tl, tl.duration)
     env = audio_envelope(body, style["fps"]) if plan.get("audiogram") else None
