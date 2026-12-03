@@ -74,8 +74,8 @@
     "color": "#1A0F0C"
   },
   "grade": {
-    "name": "тёмное кино",
-    "exposure_target": 100,
-    "look": "eq=contrast=1.06:saturation=0.84:brightness=-0.015,colorbalance=rs=-0.01:bs=0.025:rm=0.035:gm=0.005:bm=-0.025:rh=0.02:bh=-0.02,curves=all='0/0 0.25/0.2 0.5/0.46 0.75/0.73 1/0.93',vignette=angle=0.55,noise=alls=4:allf=t"
+    "name": "лёгкое затемнение",
+    "exposure_target": 126,
+    "look": "eq=contrast=1.03:saturation=0.9:brightness=0.005,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0.01 0.25/0.235 0.5/0.495 0.75/0.765 1/0.975',vignette=angle=0.38,noise=alls=3:allf=t"
   }
 }
