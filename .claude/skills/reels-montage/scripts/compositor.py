@@ -327,7 +327,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
 
 
 # ====================================================================== classic overlays
-def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_end: float, env=None):
+def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_end: float, env=None,
+                   splits: list[tuple[float, float]] | None = None):
     cta = plan.get("cta") or {}
     final_s = video_end - float(cta.get("final_seconds", 0) or 0) if cta.get("keyword") else video_end
     final_s = max(final_s, 0.0)
@@ -360,7 +361,12 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
         for y in range(im.height):
             t = min(1.0, y / max(1, y1 - y0))
             im.paste((*col, int(255 * a * t * t * (3 - 2 * t))), (0, y, im.width, y + 1))
-        comp.add(Element(im, 0, y0, 0.0, video_end, "none", z=2, hold_to_end=True))
+        # the light split panel needs no shade: show the scrim only between split scenes
+        t0 = 0.0
+        for a0, b0 in sorted(splits or []) + [(video_end, video_end)]:
+            if a0 - t0 > 0.01:
+                comp.add(Element(im, 0, y0, t0, a0, "none", z=2, hold_to_end=a0 >= video_end - 0.01))
+            t0 = max(t0, b0)
 
     top = style.get("top_scrim")
     if top and plan.get("headers"):   # soft shade from the top edge so the small caps header reads on light footage
