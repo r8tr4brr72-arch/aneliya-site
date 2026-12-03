@@ -434,3 +434,89 @@ def audiogram_frame(style: dict, base: Image.Image, env, frame: int) -> Image.Im
         x = x0 + k * step + step / 2
         d.rounded_rectangle([x - 4, top + AG_H / 2 - h / 2, x + 4, top + AG_H / 2 + h / 2], radius=4, fill=col)
     return im
+
+
+# ================================================================ chapter wipe & typing chat
+def chapter_frame(style: dict, num: str, title: str, lt: float, dur: float) -> Image.Image:
+    """Full-frame brand-colour wipe: slides in from the left, holds the chapter title, slides out."""
+    W, H = style["width"], style["height"]
+    tin, tout = 0.28, 0.28
+    if lt < tin:
+        cover = ease(lt / tin)
+        x0, x1 = 0, int(W * cover)
+    elif lt > dur - tout:
+        cover = ease((lt - (dur - tout)) / tout)
+        x0, x1 = int(W * cover), W
+    else:
+        x0, x1 = 0, W
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if x1 <= x0:
+        return im
+    d = ImageDraw.Draw(im)
+    d.rectangle([x0, 0, x1, H], fill=_rgba(style["accent"]))
+    if tin * 0.8 < lt < dur - tout * 0.6:
+        cream = _rgba(style["text"])
+        _spaced(d, W / 2, H / 2 - 110, num.upper(), font(style, "label", 30), _rgba(style["text"], 210), 10)
+        d.line([(W / 2 - 50, H / 2 - 50), (W / 2 + 50, H / 2 - 50)], fill=_rgba(style["text"], 180), width=2)
+        ft = font(style, "title", 104)
+        y = H / 2 - 20
+        for line in wrap(title, ft, 900):
+            d.text(((W - ft.getlength(line)) / 2, y), line, font=ft, fill=cream)
+            y += 120
+    return im
+
+
+def ease(p: float) -> float:
+    p = min(max(p, 0.0), 1.0)
+    return p * p * (3 - 2 * p)
+
+
+def chat_frame(style: dict, user: str, reply: str, lt: float, type_dur: float, label: str = "ИИ") -> Image.Image:
+    """Messenger-style card: the prompt types itself, then the AI answers (dots, then text)."""
+    W = 900
+    fb = font(style, "body", 40)
+    fl = font(style, "label", 22)
+    a, de = fb.getmetrics()
+    lh = a + de + 6
+    ul = wrap(user, fb, W - 260)
+    rl = wrap(reply, fb, W - 260) if reply else []
+    uh = len(ul) * lh + 44
+    rh = max(1, len(rl)) * lh + 44
+    H = 90 + uh + 30 + (rh if reply else 0) + 50
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, W - 1, H - 1], radius=34, fill=_rgba(style.get("card_bg", "#F4F0E8"), 245))
+    _spaced(d, W / 2, 34, label.upper(), fl, _rgba(style.get("muted", "#8D8077")), 7)
+    # user bubble (right), typed progressively
+    shown = int(len(user) * min(1.0, max(0.0, lt / type_dur)))
+    txt = user[:shown]
+    y = 90
+    bw = max(fb.getlength(line) for line in ul) + 56
+    d.rounded_rectangle([W - 40 - bw, y, W - 40, y + uh], radius=26, fill=_rgba(style["accent"]))
+    yy, count = y + 22, 0
+    for line in ul:
+        part = txt[count:count + len(line)]
+        d.text((W - 40 - bw + 28, yy), part, font=fb, fill=_rgba(style["text"]))
+        count += len(line) + 1
+        if len(part) < len(line):
+            if int(lt * 2) % 2 == 0:
+                cx = W - 40 - bw + 28 + fb.getlength(part) + 3
+                d.rectangle([cx, yy + 6, cx + 3, yy + a], fill=_rgba(style["text"]))
+            break
+        yy += lh
+    # reply bubble (left): thinking dots, then the answer
+    if reply and lt > type_dur + 0.25:
+        y2 = y + uh + 30
+        think = lt - type_dur - 0.25
+        rw = (max(fb.getlength(line) for line in rl) + 56) if think > 0.9 else 170
+        d.rounded_rectangle([40, y2, 40 + rw, y2 + (rh if think > 0.9 else 84)], radius=26, fill=_rgba(style.get("placeholder", "#E6DED2")))
+        if think <= 0.9:
+            for k in range(3):
+                on = int(think * 6) % 3 == k
+                d.ellipse([78 + k * 34, y2 + 32, 96 + k * 34, y2 + 50], fill=_rgba(style["ink"], 230 if on else 110))
+        else:
+            yy = y2 + 22
+            for line in rl:
+                d.text((68, yy), line, font=fb, fill=_rgba(style["ink"]))
+                yy += lh
+    return im

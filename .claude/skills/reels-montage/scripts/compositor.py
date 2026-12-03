@@ -49,6 +49,8 @@ class Compositor:
     def __init__(self, W: int, H: int, fps: int):
         self.W, self.H, self.fps = W, H, fps
         self.els: list[Element] = []
+        self.overlay_intervals: list[tuple[float, float]] = []   # top-of-frame inserts: subtitles step aside
+        self.hide_sub_intervals: list[tuple[float, float]] = []  # full-frame chapter wipes: no subtitles
 
     def add(self, el: Element):
         if el.end - el.start >= 0.12:
@@ -161,6 +163,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             top, bottom = style["panel_area"]
         else:
             top, bottom = style["overlay_area"]
+            comp.overlay_intervals.append((s0, s1))
 
         # ---- build blocks: each block = list of (img, dx, dy, start, anim, sfx, extra)
         blocks = []
@@ -236,6 +239,13 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                     parts.append((g.bar_rect(style, bw, h, col), cx - bw // 2, maxh - h, sat, "grow", sfx.get("bar"), None))
                     parts.append((lab, cx - lab.width // 2, maxh + 16, sat, "pop", None, None))
                     x += max(bw, lab.width) + gap
+            elif typ == "chat":
+                user, reply = it.get("user", ""), it.get("reply", "")
+                tdur = float(it.get("type_dur", max(1.2, len(user) * 0.045)))
+
+                def dyn(lt, user=user, reply=reply, tdur=tdur, label=it.get("label", "ИИ")):
+                    return g.chat_frame(style, user, reply, lt, tdur, label)
+                parts.append((None, 0, 0, at, "fade", sfx.get("card"), (dyn, tdur + 2.0)))
             elif typ == "counter":
                 v0, v1 = float(it.get("from", 0)), float(it["to"])
                 pre, suf, dec = it.get("prefix", ""), it.get("suffix", ""), int(it.get("decimals", 0))
@@ -361,6 +371,16 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
             t = 1 - y / y1
             im.paste((*col, int(255 * a * t * t * (3 - 2 * t))), (0, y, im.width, y + 1))
         comp.add(Element(im, 0, 0, 0.0, video_end, "none", z=2, hold_to_end=True))
+
+    for ch in plan.get("chapters", []):   # full-frame brand wipe between blocks
+        s0 = tl.map(ch["at"])
+        cd = float(ch.get("dur", 1.1))
+
+        def cfn(lt, ch=ch, cd=cd):
+            return g.chapter_frame(style, ch.get("num", ""), ch.get("title", ""), lt, cd)
+        comp.hide_sub_intervals.append((s0, min(s0 + cd, video_end)))
+        comp.add(Element(None, 0, 0, s0, min(s0 + cd, video_end), "none", sfx=(style["sfx"].get("header") if plan.get("sfx", True) else None),
+                         z=40, dynamic=cfn, dyn_dur=cd, hold_to_end=True))
 
     heads = sorted(plan.get("headers", []), key=lambda h: h["at"])
     hdr = {"serif": g.serif_header, "caps": g.header_caps}.get(style.get("header_kind"), g.header)

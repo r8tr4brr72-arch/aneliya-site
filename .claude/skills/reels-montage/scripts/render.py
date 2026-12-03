@@ -12,6 +12,7 @@ import hashlib
 import re
 import shutil
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -37,6 +38,53 @@ def validate(plan: dict, info: dict, fps: int) -> list[dict]:
         out.append({**k, "start": s, "end": e})
         last_end = e
     return out
+
+
+# ---------------------------------------------------------------- 0a. where is the face
+def face_box(body: Path, duration: float, samples: int = 14):
+    """Median face rectangle (x, y, w, h) in output-frame pixels, or None (no OpenCV / no face)."""
+    try:
+        import cv2
+    except ImportError:
+        return None
+    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    if casc.empty():
+        return None
+    boxes = []
+    for i in range(samples):
+        t = duration * (i + 0.5) / samples
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(body), "-frames:v", "1",
+                              "-vf", "scale=540:960,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+        if len(raw) != 540 * 960:
+            continue
+        img = np.frombuffer(raw, dtype=np.uint8).reshape(960, 540)
+        faces = casc.detectMultiScale(img, scaleFactor=1.1, minNeighbors=6, minSize=(60, 60))
+        if len(faces):
+            x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+            boxes.append((x * 2, y * 2, w * 2, h * 2))
+    if len(boxes) < max(3, samples // 4):
+        return None
+    a = np.median(np.array(boxes), axis=0)
+    return tuple(int(v) for v in a)
+
+
+def place_subtitles(style: dict, face) -> str:
+    """Keep subtitles off the face: in the headroom above it when there is room, else under the chin."""
+    if not face or style.get("sub_position", "auto") != "auto":
+        return "фиксированно"
+    x, y, w, h = face
+    top_limit = style.get("header_y", 240) + 150          # below the header
+    above = y - int(h * 0.35) - 110                         # above the hair line, centre of a 2-line block
+    below = y + int(h * 1.25) + 120                         # under the chin / on the chest
+    if above >= top_limit:
+        style["sub_y"] = above
+        style["sub_y_alt"] = below if below <= 1560 else 1430   # where subtitles go while a top insert is on screen
+        style.pop("sub_scrim", None)        # nothing to shade at the bottom any more
+        return f"над головой (y={above})"
+    if below <= 1560:
+        style["sub_y"] = below
+        return f"под подбородком (y={below})"
+    return "фиксированно"
 
 
 # ---------------------------------------------------------------- 0. colour grade
@@ -140,7 +188,8 @@ def _esc(t: str) -> str:
 
 
 def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Path, sub_end: float,
-              splits: list[tuple[float, float]]) -> int:
+              splits: list[tuple[float, float]], overlays: list[tuple[float, float]] | None = None,
+              hidden: list[tuple[float, float]] | None = None) -> int:
     replace = {_norm(a): b for a, b in (plan.get("replace") or {}).items()}
     highlights = [_norm(h) for h in plan.get("highlight", []) if _norm(h)]
     ws = []
@@ -188,8 +237,12 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
         end = min(max(end, start + 0.35), sub_end)
         if nxt is not None:
             end = min(end, nxt)
+        if any(start < b and end > a for a, b in (hidden or [])):
+            continue                       # a chapter wipe covers the frame
         split = in_split(start + 0.01)
         sty, y = ("SubSplit", style["sub_y_split"]) if split else ("Sub", style["sub_y"])
+        if not split and style.get("sub_y_alt") and any(start < b and end > a for a, b in (overlays or [])):
+            y = style["sub_y_alt"]
         base = ass_color(style["sub_split_color"] if split else style["text"])
         pieces = range(len(ch)) if karaoke else [None]
         for wi in pieces:
@@ -330,6 +383,12 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
         mix.append("[sfx]")
         n_in += 1
     music = plan.get("music")
+    if music == "generate":     # original soft score written by code, no rights issues
+        gen = wd / "music_gen.wav"
+        mscript = Path(__file__).resolve().parents[2] / "video-director" / "scripts" / "music.py"
+        subprocess.run([sys.executable, str(mscript), f"{dur + 1:.2f}", str(gen), str(plan.get("music_seed", 1)),
+                        style.get("music_scale", "pentatonic")], check=True)
+        music = str(gen)
     if music:
         mp = Path(music)
         if not mp.is_absolute():
@@ -406,13 +465,19 @@ def main():
         grade = grade_chain(style, plan, measure_luma(video, info["duration"]))
         print(f"Цвет: фирменный фильтр «{style['grade'].get('name', style['name'])}»")
     body = render_segments(video, keep, style, wd, args.draft, info["has_audio"], grade)
+    if plan.get("sub_y"):
+        style["sub_y"] = int(plan["sub_y"])
+        print(f"Субтитры: y={style['sub_y']} (из плана)")
+    else:
+        print("Субтитры:", place_subtitles(style, face_box(body, tl.duration)))
     cta = plan.get("cta") or {}
     sub_end = tl.duration - (float(cta.get("final_seconds", 0) or 0) if cta.get("keyword") and cta.get("hide_subs_on_final", style.get("hide_subs_on_final")) else 0)
     comp = Compositor(style["width"], style["height"], style["fps"])
     splits = build_scenes(comp, plan, style, tl, tl.duration)
     env = audio_envelope(body, style["fps"]) if plan.get("audiogram") else None
     build_overlays(comp, plan, style, tl, tl.duration, env)
-    n = build_ass(load_json(wd / "words.json")["words"], tl, plan, style, wd / "subs.ass", sub_end, splits)
+    n = build_ass(load_json(wd / "words.json")["words"], tl, plan, style, wd / "subs.ass", sub_end, splits,
+                  comp.overlay_intervals, comp.hide_sub_intervals)
     print(f"Субтитры: {n} фраз, графика: {len(comp.els)} элементов, сцен-панелей: {len(splits)}. Финальная сборка…")
 
     out = Path(args.out) if args.out else video.parent / f"{video.stem}_{'DRAFT' if args.draft else 'REELS'}.mp4"

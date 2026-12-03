@@ -3,6 +3,7 @@ import sys, wave
 import numpy as np
 SR = 48000
 dur = float(sys.argv[1]); out = sys.argv[2]; seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+scale_name = sys.argv[4] if len(sys.argv) > 4 else "miyako"   # miyako (японский лад, Гейша) | pentatonic (тёплый мажор, коучинг/Лила)
 rng = np.random.default_rng(seed)
 N = int(dur * SR)
 mix = np.zeros((N, 2))
@@ -18,7 +19,7 @@ def pluck(freq, length=2.6, bright=0.5):
 
 # miyako-bushi on D: D Eb G A Bb (two octaves)
 base = 293.66
-steps = [0, 1, 5, 7, 8, 12, 13, 17, 19]
+steps = [0, 1, 5, 7, 8, 12, 13, 17, 19] if scale_name == "miyako" else [0, 2, 4, 7, 9, 12, 14, 16, 19]
 scale = [base * 2 ** (s / 12) for s in steps]
 phrase = [4, 3, 2, None, 4, 5, 4, 2, None, 1, 2, 3, 2, None, 0, None]
 t = 0.35; beat = 0.42
