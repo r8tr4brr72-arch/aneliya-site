@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -41,6 +42,74 @@ def validate(plan: dict, info: dict, fps: int) -> list[dict]:
 
 
 # ---------------------------------------------------------------- 0a. where is the face
+class FaceTrack:
+    """Face rectangle at any moment of the cut video (output time), detected on demand and cached.
+    Subtitles are checked phrase by phrase against it — the speaker moves, a median face is not enough."""
+
+    def __init__(self, body: Path, fallback=None):
+        self.body, self.fallback, self.cache = body, fallback, {}
+        try:
+            import cv2
+            self.cv2 = cv2
+            self.casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+            self.cap = cv2.VideoCapture(str(body))
+        except ImportError:
+            self.cv2 = None
+
+    def _detect(self, t: float):
+        if self.cv2 is None:
+            return None
+        self.cap.set(self.cv2.CAP_PROP_POS_MSEC, max(t, 0) * 1000)
+        ok, fr = self.cap.read()
+        if not ok:
+            return None
+        g = self.cv2.cvtColor(self.cv2.resize(fr, (fr.shape[1] // 2, fr.shape[0] // 2)), self.cv2.COLOR_BGR2GRAY)
+        faces = self.casc.detectMultiScale(g, scaleFactor=1.1, minNeighbors=6, minSize=(60, 60))
+        if not len(faces):
+            return None
+        x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+        return (int(x) * 2, int(y) * 2, int(w) * 2, int(h) * 2)
+
+    def at(self, a: float, b: float):
+        """Face during [a, b]: the frame in the middle, then near the ends, else the median face."""
+        key = (round(a, 2), round(b, 2))
+        if key not in self.cache:
+            box = None
+            for t in ((a + b) / 2, a + 0.15, b - 0.15):
+                box = self._detect(t)
+                if box:
+                    break
+            self.cache[key] = box or self.fallback
+        return self.cache[key]
+
+
+def clear_of_face(face, x: float, y: float, bw: float, bh: float, style: dict):
+    """Move a caption box (centre x, y; size bw × bh) off the face. Order: as is → under the chin (≤ sub_y_max)
+    → beside the face → above the head. Returns (x, y, how) — how is None when nothing had to move."""
+    if not face:
+        return x, y, None
+    fx, fy, fw, fh = face
+    m = 16                                              # safety margin: face detection jitters by a few px
+    top, bot = fy - 0.15 * fh - m, fy + 1.1 * fh + m  # forehead … chin (mouth ≈ fy+0.55·fh … fy+1.1·fh)
+    left, right = fx - 10 - m, fx + fw + 10 + m
+
+    def hits(cx, cy):
+        return not (cx + bw / 2 < left or cx - bw / 2 > right or cy + bh / 2 < top or cy - bh / 2 > bot)
+    if not hits(x, y):
+        return x, y, None
+    yb = bot + 24 + bh / 2
+    if yb <= style.get("sub_y_max", 1640):
+        return x, yb, "под подбородок"
+    sy = fy + 0.8 * fh
+    rx = right + 24 + bw / 2
+    if rx + bw / 2 <= style.get("ig_right_edge", 920):
+        return rx, sy, "справа от лица"
+    lx = left - 24 - bw / 2
+    if lx - bw / 2 >= 40:
+        return lx, sy, "слева от лица"
+    return x, max(top - 24 - bh / 2, 260), "над головой"
+
+
 def face_box(body: Path, duration: float, samples: int = 14):
     """Median face rectangle (x, y, w, h) in output-frame pixels, or None (no OpenCV / no face)."""
     try:
@@ -193,7 +262,9 @@ def _esc(t: str) -> str:
 
 def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Path, sub_end: float,
               splits: list[tuple[float, float]], overlays: list[tuple[float, float]] | None = None,
-              hidden: list[tuple[float, float]] | None = None, tops: list[tuple[float, float]] | None = None) -> int:
+              hidden: list[tuple[float, float]] | None = None, tops: list[tuple[float, float]] | None = None,
+              faces: "FaceTrack | None" = None, moves: list | None = None) -> int:
+    moves = moves if moves is not None else []
     replace = {_norm(a): b for a, b in (plan.get("replace") or {}).items()}
     highlights = [_norm(h) for h in plan.get("highlight", []) if _norm(h)]
     ws = []
@@ -270,6 +341,17 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
             y = style["sub_y_alt"]
         if not top_hit:
             base = ass_color(style["sub_split_color"] if split else style["text"])
+        cx = x
+        if faces is not None and sty == "Sub":   # caption over the speaker: check THIS phrase against THIS face
+            plain0 = " ".join(o["w"].upper() if caps else o["w"] for o in ch)
+            if pill:
+                bw0, bh0 = pill_font.getlength(plain0) + 2 * pill["pad_x"], pill_lh + 2 * pill["pad_y"]
+            else:
+                bw0, bh0 = len(plain0) * style["sub_size"] * 0.5, style["sub_size"] * 1.3
+            fbox = faces.at(start, end)
+            cx, y, how = clear_of_face(fbox, x, y, bw0, bh0, style)
+            moves.append({"t": round(start, 2), "end": round(end, 2), "text": plain0, "face": fbox,
+                          "moved": how, "x": round(cx), "y": round(y), "w": round(bw0), "h": round(bh0)})
         pieces = range(len(ch)) if karaoke else [None]
         for wi in pieces:
             ws_ = start if not wi else ch[wi]["s"]
@@ -314,15 +396,15 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
                 shape = (f"m {r:.0f} 0 l {bw - r:.0f} 0 b {bw:.0f} 0 {bw:.0f} 0 {bw:.0f} {r:.0f} l {bw:.0f} {bh - r:.0f} "
                         f"b {bw:.0f} {bh:.0f} {bw:.0f} {bh:.0f} {bw - r:.0f} {bh:.0f} l {r:.0f} {bh:.0f} "
                         f"b 0 {bh:.0f} 0 {bh:.0f} 0 {bh - r:.0f} l 0 {r:.0f} b 0 0 0 0 {r:.0f} 0")
-                bx, by = x - bw / 2, y - bh / 2
+                bx, by = cx - bw / 2, y - bh / 2
                 events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},Sub,,0,0,0,,"
                               f"{{\\an7\\pos({bx:.0f},{by:.0f})\\p1\\1c{pill['bg']}\\1a{pill['a']}\\3c{pill['line']}"
                               f"\\bord{pill['line_w']}\\shad0\\fad(120,0)}}{shape}")
                 events.append(f"Dialogue: 1,{_ass_time(ws_)},{_ass_time(we)},Sub,,0,0,0,,"
-                              f"{{\\pos({x},{y})\\bord0\\shad0\\fad(120,0)}}" + " ".join(parts))
+                              f"{{\\pos({cx:.0f},{y:.0f})\\bord0\\shad0\\fad(120,0)}}" + " ".join(parts))
                 continue
             events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},{sty},,0,0,0,,"
-                          f"{{\\pos({x},{y}){anim}}}" + " ".join(parts))
+                          f"{{\\pos({cx:.0f},{y:.0f}){anim}}}" + " ".join(parts))
 
     it = 1 if style.get("sub_italic") else 0
     white = ass_color(style["text"])
@@ -585,8 +667,15 @@ def main():
     splits = build_scenes(comp, plan, style, tl, tl.duration)
     env = audio_envelope(body, style["fps"]) if plan.get("audiogram") else None
     build_overlays(comp, plan, style, tl, tl.duration, env, splits)
+    moves: list = []
+    faces = FaceTrack(body, face) if face and style.get("sub_face_check", True) else None
     n = build_ass(load_json(wd / "words.json")["words"], tl, plan, style, wd / "subs.ass", sub_end, splits,
-                  comp.overlay_intervals, comp.hide_sub_intervals, comp.top_intervals)
+                  comp.overlay_intervals, comp.hide_sub_intervals, comp.top_intervals, faces, moves)
+    if moves:   # per-phrase report: what had to move off the face (checked again by subcheck.py)
+        (wd / "subs_faces.json").write_text(json.dumps(moves, ensure_ascii=False, indent=1), encoding="utf-8")
+        moved = [m for m in moves if m["moved"]]
+        print(f"Субтитры вне лица: проверено {len(moves)} фраз, сдвинуто {len(moved)}"
+              + "".join(f"\n   {m['t']:6.2f} c «{m['text']}» → {m['moved']}" for m in moved))
     print(f"Субтитры: {n} фраз, графика: {len(comp.els)} элементов, сцен-панелей: {len(splits)}. Финальная сборка…")
 
     out = Path(args.out) if args.out else video.parent / f"{video.stem}_{'DRAFT' if args.draft else 'REELS'}.mp4"
