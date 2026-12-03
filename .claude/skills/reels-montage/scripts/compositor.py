@@ -145,6 +145,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
     """Adds scene elements; returns split-layout intervals (output time)."""
     scenes = sorted(plan.get("scenes", []), key=lambda s: s["at"])
     splits = []
+    prev_end_panel = -1.0
     sfx = style["sfx"]
     W = style["width"]
     for si, sc in enumerate(scenes):
@@ -156,9 +157,20 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
         else:
             s1 = s0 + float(sc.get("dur", 4))
         s1 = min(s1, video_end)
+        # panel layouts must butt up against the next panel scene: a gap of a few frames shows the raw
+        # full-frame video in between and reads as "a frame laid over the top" (a visible glitch)
+        if si + 1 < len(scenes):
+            nxt = scenes[si + 1]
+            n0 = tl.map(nxt["at"])
+            same = sc.get("layout", "split") in ("top", "split") and nxt.get("layout", "split") in ("top", "split")
+            if same and 0 < n0 - s1 < float(style.get("panel_gap_fill", 1.5)):
+                s1 = n0
+        if si > 0 and s0 - prev_end_panel < 0.05 and s0 > prev_end_panel:
+            s0 = prev_end_panel
         if s1 - s0 < 0.3:
             continue
         layout = sc.get("layout", "split")
+        prev_end_panel = s1 if layout in ("top", "split") else -1
         theme = sc.get("theme", "light")
         sst = dict(style)
         if theme == "dark":   # dark panel: light ink, dark cards
