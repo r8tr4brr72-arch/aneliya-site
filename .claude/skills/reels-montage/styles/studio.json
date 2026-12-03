@@ -33,7 +33,7 @@
   "pill_size": 44,
   "flow_size": 58,
   "pill_variant": "dark",
-  "zoom_punch": 1.05,
+  "zoom_punch": 1.0,
   "sfx_volume": 0.22,
   "sfx": {
     "header": "swish.wav",
