@@ -80,8 +80,8 @@
     "color": "#1A0F0C"
   },
   "grade": {
-    "name": "винная плёнка",
-    "exposure_target": 122,
-    "look": "eq=contrast=1.0:saturation=0.95,colorbalance=rs=0.0:bs=0.03:rm=0.05:gm=-0.01:bm=-0.01:rh=0.03:bh=-0.03,curves=all='0/0.03 0.5/0.47 1/0.95':red='0/0 0.5/0.52 1/1',vignette=angle=0.38,noise=alls=3:allf=t"
+    "name": "тёмное вино",
+    "exposure_target": 94,
+    "look": "eq=contrast=1.08:saturation=0.88:brightness=-0.02,colorbalance=rs=0.0:bs=0.03:rm=0.055:gm=-0.01:bm=-0.015:rh=0.02:bh=-0.03,curves=all='0/0 0.25/0.19 0.5/0.45 0.75/0.72 1/0.92':red='0/0 0.5/0.52 1/1',vignette=angle=0.6,noise=alls=4:allf=t"
   }
 }

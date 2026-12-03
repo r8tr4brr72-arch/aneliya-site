@@ -467,11 +467,16 @@ def main():
         grade = grade_chain(style, plan, measure_luma(video, info["duration"]))
         print(f"Цвет: фирменный фильтр «{style['grade'].get('name', style['name'])}»")
     body = render_segments(video, keep, style, wd, args.draft, info["has_audio"], grade)
+    face = face_box(body, tl.duration)
+    if plan.get("split_crop_y") is None and face:   # split scenes: the top strip always holds the whole face
+        fx, fy, fw, fh = face
+        strip = style["split_y"]
+        style["split_crop_y"] = int(min(max(fy + fh / 2 - strip * 0.46, 0), style["height"] - strip))
     if plan.get("sub_y"):
         style["sub_y"] = int(plan["sub_y"])
         print(f"Субтитры: y={style['sub_y']} (из плана)")
     else:
-        print("Субтитры:", place_subtitles(style, face_box(body, tl.duration)))
+        print("Субтитры:", place_subtitles(style, face))
     cta = plan.get("cta") or {}
     sub_end = tl.duration - (float(cta.get("final_seconds", 0) or 0) if cta.get("keyword") and cta.get("hide_subs_on_final", style.get("hide_subs_on_final")) else 0)
     comp = Compositor(style["width"], style["height"], style["fps"])
