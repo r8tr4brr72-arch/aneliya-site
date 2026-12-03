@@ -286,18 +286,25 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
                         else "\\fad(120,0)\\fscx96\\fscy96\\t(0,160,\\fscx100\\fscy100)")
             else:
                 anim = ""
-            if side:   # left-aligned block, wrapped to the free width
-                per = max(8, int(side["w"] / (style.get("sub_side_size", 40) * 0.5)))
-                rows, cur, n = [], [], 0
+            if side:   # left-aligned block, wrapped by measured pixel width so it never runs into the IG buttons
+                import graphics as g
+                fs = int(style.get("sub_side_size", 40))
+                widest = max(g.font(style, "regular", fs).getlength(w_["w"]) for w_ in ch)
+                if widest > side["w"]:      # one long word does not fit: shrink this line, never cross the edge
+                    fs = max(26, int(fs * side["w"] / widest))
+                fnt = g.font(style, "regular", fs)
+                rows, cur, cw = [], [], ""
                 for wd_, pt in zip(ch, parts):
-                    if cur and n + len(wd_["w"]) + 1 > per:
+                    test = f"{cw} {wd_['w']}".strip()
+                    if cur and fnt.getlength(test) > side["w"]:
                         rows.append(" ".join(cur))
-                        cur, n = [], 0
+                        cur, test = [], wd_["w"]
                     cur.append(pt)
-                    n += len(wd_["w"]) + 1
+                    cw = test
                 rows.append(" ".join(cur))
+                fstag = f"\\fs{fs}" if fs != int(style.get("sub_side_size", 40)) else ""
                 events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},SubSide,,0,0,0,,"
-                              f"{{\\an{side['align']}\\pos({side['x']},{y})\\fad(120,0)}}" + "\\N".join(rows))
+                              f"{{\\an{side['align']}\\pos({side['x']},{y})\\fad(120,0)\\blur{style.get('sub_side_blur', 7)}{fstag}}}" + "\\N".join(rows))
                 continue
             if pill and sty == "Sub":   # editorial: caption on a rounded brand plate with a thin rule
                 plain = " ".join(_esc(o["w"].upper() if caps else o["w"]) for o in ch)
@@ -329,7 +336,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Sub,{style['ass_font']},{style['sub_size']},{white},{white},{ass_color(style['outline'], int(style.get('outline_alpha', 0)))},{ass_color('#000000', int(style.get('shadow_alpha', 0x80)))},0,{it},0,0,100,100,0,0,1,{style['sub_outline']},{style['sub_shadow']},5,70,70,0,1
-Style: SubSide,{style['ass_font']},{style.get('sub_side_size', 40)},{white},{white},{ass_color('#000000', 0x88)},{ass_color('#000000', 0x70)},0,{it},0,0,100,100,0,0,1,1,2,4,60,60,0,1
+Style: SubSide,{style['ass_font']},{style.get('sub_side_size', 40)},{white},{white},{ass_color('#000000', 0x58)},{ass_color('#000000', 0xA0)},0,{it},0,0,100,100,0,0,1,{style.get('sub_side_outline', 5)},{style.get('sub_side_shadow', 1)},4,60,60,0,1
 Style: SubSplit,{style['ass_font']},{style.get('sub_size_split', style['sub_size'])},{ass_color(style['sub_split_color'])},{white},{ass_color(style['panel_bg'])},{ass_color('#000000', 0xFF)},0,{it},0,0,100,100,0,0,1,0,0,5,70,70,0,1
 
 [Events]
@@ -412,14 +419,14 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
         fg.append(f"{src}split=3[va][vb][vc]")
         cur = "[va]"
         if splits:
-            en = "+".join(f"between(t,{a:.3f},{b - 0.001:.3f})" for a, b in splits)
+            en = "+".join(f"gte(t,{a:.4f})*lt(t,{b:.4f})" for a, b in splits)
             fg.append(f"[vb]crop={W}:{strip}:0:{cy}[vtop]")
             fg.append(f"{cur}[vtop]overlay=0:0:enable='{en}'[vs1]")
             cur = "[vs1]"
         else:
             fg.append("[vb]nullsink")
         if tops:   # graphics on top, the speaker (whole face) in the lower half
-            en = "+".join(f"between(t,{a:.3f},{b - 0.001:.3f})" for a, b, *_ in tops)
+            en = "+".join(f"gte(t,{a:.4f})*lt(t,{b:.4f})" for a, b, *_ in tops)
             look = ("," + style["strip_look"]) if style.get("strip_look") else ""
             fg.append(f"[vc]crop={W}:{H - strip}:0:{min(cy, H - (H - strip))}{look}[vlow]")
             fg.append(f"{cur}[vlow]overlay=0:{strip}:enable='{en}'[vs2]")
@@ -558,7 +565,7 @@ def main():
         if max(left, right) >= 170:
             x0 = 60 if on_left else fx + fw + 30
             free = left if on_left else min(right, style.get("ig_right_edge", 920) - x0)   # stay clear of Instagram's like/comment buttons
-            style["side_sub"] = {"x": x0, "y": int(face_y), "w": int(max(free, 150)), "align": 4}
+            style["side_sub"] = {"x": x0, "y": int(face_y), "w": int(max(free, 120)), "align": 4}
             print(f"Субтитры на панели-сценах: сбоку {'слева' if on_left else 'справа'} от лица")
     if plan.get("split_crop_y") is None and face:   # split scenes: the top strip always holds the whole face
         fx, fy, fw, fh = face
