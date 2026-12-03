@@ -451,7 +451,10 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
             fg.append(f"[pc{i}]crop={w}:{h}:{x}:{y},gblur=sigma={int(r.get('strength', 40))}:steps=3[pbl{i}]")
             fg.append(f"[pa{i}][pbl{i}]overlay={x}:{y}{en}[pv{i}]")
         cur = f"[pv{i}]"
-    fg.append(f"{cur}[1:v]overlay=0:0:format=auto[gfx]")
+    # the body's timestamps are rounded down to whole ms (frame 790 = 26.333 s, graphics frame 790 = 26.3333 s), so
+    # overlay would pick the previous graphics frame: shift graphics half a frame earlier to keep them frame-exact
+    fg.append(f"[1:v]setpts=PTS-0.5/(FRAME_RATE*TB)[gin]")
+    fg.append(f"{cur}[gin]overlay=0:0:format=auto[gfx]")
     fg.append("[gfx]ass=subs.ass:fontsdir=fonts,format=yuv420p[vout]")
 
     fg.append("[0:a]asplit=2[voice][sc]")

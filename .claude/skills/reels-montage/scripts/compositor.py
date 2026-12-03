@@ -149,6 +149,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
     prev_end_panel = -1.0
     sfx = style["sfx"]
     W = style["width"]
+    hard_starts: set[float] = set()   # card swaps that must be instant (scene opens with an insert, e.g. on a jump cut)
     for si, sc in enumerate(scenes):
         s0 = tl.map(sc["at"])
         if sc.get("until") is not None:
@@ -168,6 +169,10 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 s1 = n0
         if si > 0 and s0 - prev_end_panel < 0.05 and s0 > prev_end_panel:
             s0 = prev_end_panel
+        # snap to the frame grid (keep pieces are cut on whole frames): a scene that opens on a cut
+        # must switch on the cut frame itself, not one frame later
+        fg_ = float(comp.fps)
+        s0, s1 = math.floor(s0 * fg_ + 1e-6) / fg_, min(math.floor(s1 * fg_ + 1e-6) / fg_, video_end)
         if s1 - s0 < 0.3:
             continue
         layout = sc.get("layout", "split")
@@ -331,9 +336,12 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             # editorial rule: the card never hangs half-empty — every insert on it arrives with the first one,
             # in a quick cascade (0.15 s apart) instead of waiting for its word
             starts = sorted({p[3] for b in laid for p in b["parts"]})
-            casc = {st: starts[0] + 0.15 * i for i, st in enumerate(starts)}
-            for b in laid:
-                b["parts"] = [(p[0], p[1], p[2], casc[p[3]], *p[4:]) for p in b["parts"]]
+            base = s0 if si > 0 and starts[0] - s0 <= 0.1 else starts[0]   # opens on a cut: text lands with the card
+            casc = {st: base + 0.15 * i for i, st in enumerate(starts)}
+            on_cut = base == s0 and si > 0
+            for b in laid:   # on a cut the first insert is fully there on the cut frame (static ones only), the rest cascade
+                b["parts"] = [(p[0], p[1], p[2], casc[p[3]],
+                               "none" if on_cut and p[3] == starts[0] and p[6] is None else p[4], *p[5:]) for p in b["parts"]]
         avail = bottom - top
         scale = min(1.0, avail / total) if total else 1.0
         y = top + (avail - total * scale) / 2 if sst.get("scene_valign", "center") == "center" else top
@@ -372,8 +380,11 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             cimg = g.overlay_card(style, int(x1 - x0), int(y1 - y0))
             sp = 26 * 2   # _shadowed padding
             first = min(p[3] for b in laid for p in b["parts"])
-            comp.add(Element(cimg, int(x0 - sp), int(y0 - sp), max(s0, first - 0.15), s1, "fade", anim_dur=0.25,
-                             z=5, hold_to_end=s1 >= video_end - 0.01))
+            hard = si > 0 and first - s0 <= 0.1   # opens with an insert: swap cards on the cut itself, no empty frame
+            if hard:
+                hard_starts.add(round(s0, 3))
+            comp.add(Element(cimg, int(x0 - sp), int(y0 - sp), max(s0, first - 0.15), s1, "none" if hard else "fade",
+                             anim_dur=0.25, z=5, hold_to_end=s1 >= video_end - 0.01))
         face = style.get("face")
         if style.get("step_numerals") and sc.get("step") and face:   # big step number beside the speaker
             m = re.match(r"\s*(.*?)\s*(\d+)\s*(?:/\s*(\d+))?\s*$", str(sc["step"]))
@@ -418,6 +429,10 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             panel = Image.new("RGBA", (W, style["height"] - style["split_y"]), g._rgba(style["panel_bg"]))
             comp.add(Element(panel, 0, style["split_y"], s0, s1, "none", z=1,
                              sfx=sfx.get("scene") if sc.get("sfx", True) else None, hold_to_end=True))
+    if hard_starts:   # the outgoing card holds to the cut instead of fading into an empty frame
+        for el in comp.els:
+            if el.z in (5, 10, 11) and round(el.end, 3) in hard_starts:
+                el.hold_to_end = True
     return splits
 
 
