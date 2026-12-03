@@ -11,7 +11,7 @@ Write-Host "1/2 Подтягиваю изменения из GitHub..." -Foregro
 git -C $repo pull --ff-only
 
 Write-Host "2/2 Подключаю скиллы к репозиторию (ссылки-«ярлыки» на папки)..." -ForegroundColor Cyan
-foreach ($n in "reels-montage", "video-director") {
+foreach ($n in "reels-montage", "video-director", "reels-studio", "reels-editorial") {
     $target = Join-Path $repo ".claude\skills\$n"
     $link = Join-Path $userSkills $n
     if (Test-Path $link) {

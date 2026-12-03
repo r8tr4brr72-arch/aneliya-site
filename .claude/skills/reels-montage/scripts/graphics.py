@@ -574,3 +574,40 @@ def window_frame(style: dict, title: str, lines: list, lt: float, type_dur: floa
         used += len(line)
         y += lh
     return im
+
+
+# ---------------------------------------------------------------- editorial
+def step_numeral(style: dict, num: str, label: str = "", total: str = "") -> Image.Image:
+    """Big serif step number beside the speaker, small spaced caps above it and a thin accent rule."""
+    fn = font(style, "title", int(style.get("numeral_size", 300)))
+    fl = font(style, "label", 24)
+    cap = (label or "").upper()
+    cap_w = sum(fl.getlength(c) for c in cap) + 5 * max(0, len(cap) - 1) if cap else 0
+    nb = fn.getbbox(num)
+    nw, nh = nb[2] - nb[0], nb[3] - nb[1]
+    tot = f"/ {total}" if total else ""
+    ft = font(style, "label", 26)
+    tw = ft.getlength(tot) if tot else 0
+    W = int(max(nw + (tw + 14 if tot else 0), cap_w) + 60)
+    H = int(nh + 120)
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    col = _rgba(style["text"])
+    if cap:
+        _spaced(d, 30 + cap_w / 2, 20, cap, fl, _rgba(style["text"], 230), 5)
+        d.line([(30, 62), (30 + max(60, min(cap_w, 140)), 62)], fill=_rgba(style["accent"]), width=3)
+    d.text((30 - nb[0], 84 - nb[1]), num, font=fn, fill=col)
+    if tot:
+        d.text((30 + nw + 14, 84 + nh - ft.getbbox(tot)[3]), tot, font=ft, fill=_rgba(style["text"], 200))
+    return _soft_shadow(im, 12, 0.5)
+
+
+def overlay_card(style: dict, w: int, h: int) -> Image.Image:
+    """Soft cream card that carries floating inserts over the footage (editorial), with a thin accent rule."""
+    r = int(style.get("overlay_card_radius", 34))
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=_rgba(style.get("overlay_card_bg", style["card_bg"]),
+                                                                   int(255 * float(style.get("overlay_card_alpha", 0.94)))))
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, outline=_rgba(style["accent"], 150), width=2)
+    return _shadowed(im, 26, 12, 70)

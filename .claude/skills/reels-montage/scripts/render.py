@@ -76,6 +76,10 @@ def place_subtitles(style: dict, face) -> str:
     top_limit = style.get("header_y", 240) + 150          # below the header
     above = y - int(h * 0.35) - 110                         # above the hair line, centre of a 2-line block
     below = y + int(h * 1.25) + 120                         # under the chin / on the chest
+    if style.get("sub_pref") == "below" and below <= 1560:   # editorial: captions on the chest, headroom for inserts
+        style["sub_y"] = below
+        style.pop("sub_y_alt", None)
+        return f"под подбородком (y={below})"
     if above >= top_limit:
         style["sub_y"] = above
         style["sub_y_alt"] = below if below <= 1560 else 1430   # where subtitles go while a top insert is on screen
@@ -228,6 +232,19 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
     karaoke = style.get("sub_active_highlight", True)
     x = style["width"] // 2
     events = []
+    pill = None
+    if style.get("sub_pill"):   # measure captions with the same font libass uses, scaled to ASS font size
+        from PIL import ImageFont
+        sp = style["sub_pill"]
+        ff = FONTS_DIR / style.get("sub_font_file", style["font_body"])
+        probe_f = ImageFont.truetype(str(ff), 100)
+        a_, d_ = probe_f.getmetrics()
+        em = style["sub_size"] * 100 / (a_ + d_)
+        pill_font = ImageFont.truetype(str(ff), max(8, int(round(em))))
+        pill_lh = style["sub_size"]
+        pill = {"pad_x": int(sp.get("pad_x", 34)), "pad_y": int(sp.get("pad_y", 14)), "radius": int(sp.get("radius", 18)),
+                "bg": ass_color(sp.get("bg", "#2A1D16")), "a": f"&H{255 - int(255 * float(sp.get('alpha', 0.9))):02X}&",
+                "line": ass_color(sp.get("line", style["accent"])), "line_w": sp.get("line_w", 1.5)}
     for ci, ch in enumerate(chunks):
         start = ch[0]["s"]
         nxt = chunks[ci + 1][0]["s"] if ci + 1 < len(chunks) else None
@@ -281,6 +298,21 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
                 rows.append(" ".join(cur))
                 events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},SubSide,,0,0,0,,"
                               f"{{\\an{side['align']}\\pos({side['x']},{y})\\fad(120,0)}}" + "\\N".join(rows))
+                continue
+            if pill and sty == "Sub":   # editorial: caption on a rounded brand plate with a thin rule
+                plain = " ".join(_esc(o["w"].upper() if caps else o["w"]) for o in ch)
+                tw = pill_font.getlength(plain)
+                bw, bh = tw + 2 * pill["pad_x"], pill_lh + 2 * pill["pad_y"]
+                r = min(pill["radius"], bh / 2)
+                shape = (f"m {r:.0f} 0 l {bw - r:.0f} 0 b {bw:.0f} 0 {bw:.0f} 0 {bw:.0f} {r:.0f} l {bw:.0f} {bh - r:.0f} "
+                        f"b {bw:.0f} {bh:.0f} {bw:.0f} {bh:.0f} {bw - r:.0f} {bh:.0f} l {r:.0f} {bh:.0f} "
+                        f"b 0 {bh:.0f} 0 {bh:.0f} 0 {bh - r:.0f} l 0 {r:.0f} b 0 0 0 0 {r:.0f} 0")
+                bx, by = x - bw / 2, y - bh / 2
+                events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},Sub,,0,0,0,,"
+                              f"{{\\an7\\pos({bx:.0f},{by:.0f})\\p1\\1c{pill['bg']}\\1a{pill['a']}\\3c{pill['line']}"
+                              f"\\bord{pill['line_w']}\\shad0\\fad(120,0)}}{shape}")
+                events.append(f"Dialogue: 1,{_ass_time(ws_)},{_ass_time(we)},Sub,,0,0,0,,"
+                              f"{{\\pos({x},{y})\\bord0\\shad0\\fad(120,0)}}" + " ".join(parts))
                 continue
             events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},{sty},,0,0,0,,"
                           f"{{\\pos({x},{y}){anim}}}" + " ".join(parts))
@@ -508,6 +540,7 @@ def main():
         print(f"Цвет: фирменный фильтр «{style['grade'].get('name', style['name'])}»")
     body = render_segments(video, keep, style, wd, args.draft, info["has_audio"], grade)
     face = face_box(body, tl.duration)
+    style["face"] = face
     if face and style.get("sub_side"):   # studio: subtitles in the empty space beside the speaker, lower half
         fx, fy, fw, fh = face
         cy0 = style.get("split_crop_y") if plan.get("split_crop_y") is None else int(plan["split_crop_y"])

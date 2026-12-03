@@ -3,6 +3,7 @@ is an Element with its own animation. The layer is streamed as raw RGBA frames i
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -170,8 +171,11 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
         if s1 - s0 < 0.3:
             continue
         layout = sc.get("layout", "split")
+        layout = (style.get("force_layout") or {}).get(layout, layout)   # e.g. editorial: panels → inserts over the full frame
         prev_end_panel = s1 if layout in ("top", "split") else -1
         theme = sc.get("theme", "light")
+        if layout == "overlay" and style.get("overlay_card"):
+            theme = "light"     # inserts sit on the cream card: always dark ink
         sst = dict(style)
         if theme == "dark":   # dark panel: light ink, dark cards
             sst.update(bar_colors=[style["accent"], style["text"]], pill_bg=style.get("pill_bg_dark", style["accent"]),
@@ -185,6 +189,12 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             top, bottom = style["panel_area"]
         else:
             top, bottom = style["overlay_area"]
+            face = style.get("face")
+            if face and style.get("overlay_auto"):   # inserts live in the headroom, never on the face
+                top = int(style.get("overlay_top", top))
+                bottom = int(min(style.get("overlay_bottom_max", 1000), face[1] - face[3] * 0.3 - 40))
+                if bottom - top < 260:
+                    bottom = top + 260
             comp.overlay_intervals.append((s0, s1))
 
         # ---- build blocks: each block = list of (img, dx, dy, start, anim, sfx, extra)
@@ -343,6 +353,37 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                                  anim_dur=0.3 if anim == "wipe" else (0.8 if anim == "grow" else POP),
                                  sfx=sf, z=10, hold_to_end=s1 >= video_end - 0.01))
             y += bh + gap * scale
+
+        if layout == "overlay" and style.get("overlay_card") and laid:   # one soft card under the floating inserts
+            pad = int(style.get("overlay_card_pad", 44))
+            x0 = min(b["box"][0] for b in laid) - pad
+            y0 = min(b["box"][1] for b in laid) - pad
+            x1 = max(b["box"][0] + b["box"][2] for b in laid) + pad
+            y1 = max(b["box"][1] + b["box"][3] for b in laid) + pad
+            x0, x1 = max(x0, 40), min(x1, W - 40)
+            cimg = g.overlay_card(style, int(x1 - x0), int(y1 - y0))
+            sp = 26 * 2   # _shadowed padding
+            first = min(p[3] for b in laid for p in b["parts"])
+            comp.add(Element(cimg, int(x0 - sp), int(y0 - sp), max(s0, first - 0.15), s1, "fade", anim_dur=0.25,
+                             z=5, hold_to_end=s1 >= video_end - 0.01))
+        face = style.get("face")
+        if style.get("step_numerals") and sc.get("step") and face:   # big step number beside the speaker
+            m = re.match(r"\s*(.*?)\s*(\d+)\s*(?:/\s*(\d+))?\s*$", str(sc["step"]))
+            if m:
+                lab = m.group(1) or style.get("step_label", "")
+                im = g.step_numeral(style, m.group(2), lab, m.group(3) or "")
+                fx, fy, fw, fh = face
+                right_room = style.get("ig_right_edge", 920) - (fx + fw + 40)
+                left_room = fx - 40 - 30
+                if max(left_room, right_room) >= im.width * 0.7:
+                    k = min(1.0, max(left_room, right_room) / im.width)
+                    if k < 1:
+                        im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+                    nx = fx + fw + 40 - 36 if right_room >= left_room else max(0, fx - 40 - im.width + 36)
+                    ny = int(fy + fh * 0.5 - im.height / 2)
+                    nd = float(style.get("numeral_dur", 3.2))
+                    comp.add(Element(im, int(nx), ny, s0 + 0.15, min(s1, s0 + 0.15 + nd), "slide",
+                                     sfx=sfx.get("title"), z=12))
 
         # ---- strikes: line through earlier blocks
         for bi, b in enumerate(blocks):
