@@ -390,6 +390,8 @@ def main():
     if not plan.get("video"):
         plan["video"] = str(video)
     style = load_style(plan.get("style"))
+    if plan.get("split_crop_y") is not None:   # where the top half of the frame starts in split scenes (move it to the face)
+        style["split_crop_y"] = int(plan["split_crop_y"])
     info = probe(video)
     keep = validate(plan, info, style["fps"])
     tl = Timeline(keep)
@@ -411,7 +413,7 @@ def main():
     comp = Compositor(style["width"], style["height"], style["fps"])
     splits = build_scenes(comp, plan, style, tl, tl.duration)
     env = audio_envelope(body, style["fps"]) if plan.get("audiogram") else None
-    build_overlays(comp, plan, style, tl, tl.duration, env)
+    build_overlays(comp, plan, style, tl, tl.duration, env, splits)
     n = build_ass(load_json(wd / "words.json")["words"], tl, plan, style, wd / "subs.ass", sub_end, splits)
     print(f"Субтитры: {n} фраз, графика: {len(comp.els)} элементов, сцен-панелей: {len(splits)}. Финальная сборка…")
 
