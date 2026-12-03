@@ -75,7 +75,7 @@ def place_subtitles(style: dict, face) -> str:
     x, y, w, h = face
     top_limit = style.get("header_y", 240) + 150          # below the header
     above = y - int(h * 0.35) - 110                         # above the hair line, centre of a 2-line block
-    below = y + int(h * 1.25) + 120                         # under the chin / on the chest
+    below = y + int(h * style.get("sub_below_k", 1.25)) + int(style.get("sub_below_pad", 120))   # under the chin / on the chest
     if style.get("sub_pref") == "below" and below <= 1560:   # editorial: captions on the chest, headroom for inserts
         style["sub_y"] = below
         style.pop("sub_y_alt", None)

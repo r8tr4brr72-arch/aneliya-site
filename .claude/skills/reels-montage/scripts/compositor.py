@@ -192,7 +192,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             face = style.get("face")
             if face and style.get("overlay_auto"):   # inserts live in the headroom, never on the face
                 top = int(style.get("overlay_top", top))
-                bottom = int(min(style.get("overlay_bottom_max", 1000), face[1] - face[3] * 0.3 - 40))
+                gap = 40 + (int(style.get("overlay_card_pad", 0)) if style.get("overlay_card") else 0)   # the card's padding must clear the hair too
+                bottom = int(min(style.get("overlay_bottom_max", 1000), face[1] - face[3] * 0.3 - gap))
                 if bottom - top < 260:
                     bottom = top + 260
             comp.overlay_intervals.append((s0, s1))
@@ -326,6 +327,13 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             laid.append(b)
         gap = sst.get("scene_gap", 30)
         total = sum(b["h"] * b["fit"] for b in laid) + gap * max(0, len(laid) - 1)
+        if layout == "overlay" and style.get("overlay_card") and style.get("overlay_items_together", True) and laid:
+            # editorial rule: the card never hangs half-empty — every insert on it arrives with the first one,
+            # in a quick cascade (0.15 s apart) instead of waiting for its word
+            starts = sorted({p[3] for b in laid for p in b["parts"]})
+            casc = {st: starts[0] + 0.15 * i for i, st in enumerate(starts)}
+            for b in laid:
+                b["parts"] = [(p[0], p[1], p[2], casc[p[3]], *p[4:]) for p in b["parts"]]
         avail = bottom - top
         scale = min(1.0, avail / total) if total else 1.0
         y = top + (avail - total * scale) / 2 if sst.get("scene_valign", "center") == "center" else top
@@ -375,7 +383,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 fx, fy, fw, fh = face
                 right_room = style.get("ig_right_edge", 920) - (fx + fw + 40)
                 left_room = fx - 40 - 30
-                if max(left_room, right_room) >= im.width * 0.7:
+                if max(left_room, right_room) >= im.width * float(style.get("numeral_min_scale", 0.5)):   # wide digits (2, 3) shrink rather than vanish
                     k = min(1.0, max(left_room, right_room) / im.width)
                     if k < 1:
                         im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)

@@ -104,5 +104,7 @@
     "pad_y": 14,
     "radius": 18
   },
-  "ig_right_edge": 920
+  "ig_right_edge": 920,
+  "sub_below_k": 1.02,
+  "sub_below_pad": 55
 }
