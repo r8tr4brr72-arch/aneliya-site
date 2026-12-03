@@ -72,5 +72,10 @@
     "to": 480,
     "alpha": 0.45,
     "color": "#1A0F0C"
+  },
+  "grade": {
+    "name": "тёплая плёнка",
+    "exposure_target": 134,
+    "look": "eq=contrast=0.95:saturation=0.92:brightness=0.005,colorbalance=rs=0.02:bs=-0.02:rm=0.03:bm=-0.02:rh=0.04:gh=0.015:bh=-0.04,curves=all='0/0.045 0.5/0.5 1/0.965',vignette=angle=0.32,noise=alls=3:allf=t"
   }
 }

@@ -78,5 +78,10 @@
     "to": 480,
     "alpha": 0.45,
     "color": "#1A0F0C"
+  },
+  "grade": {
+    "name": "винная плёнка",
+    "exposure_target": 122,
+    "look": "eq=contrast=1.0:saturation=0.95,colorbalance=rs=0.0:bs=0.03:rm=0.05:gm=-0.01:bm=-0.01:rh=0.03:bh=-0.03,curves=all='0/0.03 0.5/0.47 1/0.95':red='0/0 0.5/0.52 1/1',vignette=angle=0.38,noise=alls=3:allf=t"
   }
 }

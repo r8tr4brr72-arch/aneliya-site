@@ -39,6 +39,36 @@ def validate(plan: dict, info: dict, fps: int) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- 0. colour grade
+def measure_luma(video: Path, duration: float, samples: int = 24) -> float:
+    """Average brightness (0-255) of the source, sampled across its length."""
+    vals = []
+    for i in range(samples):
+        t = duration * (i + 0.5) / samples
+        out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
+                              "-vf", "scale=96:-2,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+        if out:
+            vals.append(sum(out) / len(out))
+    return sum(vals) / len(vals) if vals else 118.0
+
+
+def grade_chain(style: dict, plan: dict, avg_luma: float | None) -> str:
+    """One brand look for every video: exposure matched to a target, then the same fixed grade."""
+    g = style.get("grade")
+    if not g or plan.get("grade") is False:
+        return ""
+    parts = []
+    if avg_luma and g.get("exposure_target"):
+        import math
+        a = min(max(avg_luma / 255, 0.05), 0.95)
+        gamma = math.log(a) / math.log(g["exposure_target"] / 255)
+        gamma = min(max(gamma, 0.7), 1.45)
+        if abs(gamma - 1) > 0.03:
+            parts.append(f"eq=gamma={gamma:.3f}")
+    parts.append(g["look"])
+    return "," + ",".join(parts)
+
+
 # ---------------------------------------------------------------- 1. segments
 def ffmpeg_filter_flag() -> str:
     """ffmpeg ≥7.1 replaced -filter_complex_script with -/filter_complex."""
@@ -47,7 +77,8 @@ def ffmpeg_filter_flag() -> str:
     return "-filter_complex_script" if "filter_complex_script" in h else "-/filter_complex"
 
 
-def render_segments(video: Path, keep: list[dict], style: dict, wd: Path, draft: bool, has_audio: bool) -> Path:
+def render_segments(video: Path, keep: list[dict], style: dict, wd: Path, draft: bool, has_audio: bool,
+                    grade: str = "") -> Path:
     W, H, fps = style["width"], style["height"], style["fps"]
     segdir = wd / "segments"
     segdir.mkdir(exist_ok=True)
@@ -56,7 +87,7 @@ def render_segments(video: Path, keep: list[dict], style: dict, wd: Path, draft:
     for i, k in enumerate(keep):
         d = k["end"] - k["start"]
         z = style["zoom_punch"] if k.get("zoom") else 1.0
-        key = f"{video.name}|{mtime}|{k['start']:.3f}|{k['end']:.3f}|{z}|{k.get('bw')}|{draft}|{W}x{H}@{fps}"
+        key = f"{video.name}|{mtime}|{k['start']:.3f}|{k['end']:.3f}|{z}|{k.get('bw')}|{draft}|{W}x{H}@{fps}|{grade}"
         name = f"seg_{hashlib.md5(key.encode()).hexdigest()[:12]}.mkv"
         files.append(name)
         if (segdir / name).exists():
@@ -65,6 +96,7 @@ def render_segments(video: Path, keep: list[dict], style: dict, wd: Path, draft:
         anchor = style["zoom_anchor_y"] if z > 1 else 0.5
         vf = (f"scale={zw}:{zh}:force_original_aspect_ratio=increase,"
               f"crop={W}:{H}:(iw-{W})/2:(ih-{H})*{anchor},fps={fps},setsar=1")
+        vf += grade
         if k.get("bw"):
             vf += ",hue=s=0"
         vf += f",tpad=stop_mode=clone:stop_duration=0.5,trim=duration={d:.4f},setpts=PTS-STARTPTS"
@@ -369,7 +401,11 @@ def main():
         if "Emoji" not in f.name and not (fonts / f.name).exists():
             shutil.copy2(f, fonts / f.name)
 
-    body = render_segments(video, keep, style, wd, args.draft, info["has_audio"])
+    grade = ""
+    if style.get("grade") and plan.get("grade") is not False:
+        grade = grade_chain(style, plan, measure_luma(video, info["duration"]))
+        print(f"Цвет: фирменный фильтр «{style['grade'].get('name', style['name'])}»")
+    body = render_segments(video, keep, style, wd, args.draft, info["has_audio"], grade)
     cta = plan.get("cta") or {}
     sub_end = tl.duration - (float(cta.get("final_seconds", 0) or 0) if cta.get("keyword") and cta.get("hide_subs_on_final", style.get("hide_subs_on_final")) else 0)
     comp = Compositor(style["width"], style["height"], style["fps"])
