@@ -1,2 +1,9 @@
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Исходники и результаты монтажа: видео клиенток не должны попадать на GitHub
+videos/
+*_montage/
+*_REELS.mp4
+*_DRAFT.mp4
+*_frames.png
