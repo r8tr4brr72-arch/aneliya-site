@@ -5,9 +5,10 @@
 #   powershell -ExecutionPolicy Bypass -File install-ai-tools.ps1 -Voice     # + Chatterbox (озвучка текста)
 #   powershell -ExecutionPolicy Bypass -File install-ai-tools.ps1 -ThreeD    # + img2threejs (3D-модель из фото)
 #   powershell -ExecutionPolicy Bypass -File install-ai-tools.ps1 -Animation # + скиллы анимации и рисования для видео
+#   powershell -ExecutionPolicy Bypass -File install-ai-tools.ps1 -Marketing # + маркетинг: сценарии, хуки, подписи, лид-магниты
 # Можно комбинировать: -Blender -Voice -ThreeD -Animation
 
-param([switch]$Blender, [switch]$Voice, [switch]$ThreeD, [switch]$Animation)
+param([switch]$Blender, [switch]$Voice, [switch]$ThreeD, [switch]$Animation, [switch]$Marketing)
 $ErrorActionPreference = "Stop"
 
 function Step($t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
@@ -87,6 +88,11 @@ if ($Animation) {
     Write-Host "Это плагин: внутри Claude Code выполните две команды:" -ForegroundColor Yellow
     Write-Host "  /plugin marketplace add alexgreensh/anidoodle"
     Write-Host "  /plugin install anidoodle@alexgreensh-anidoodle"
+}
+
+if ($Marketing) {
+    Step "Marketing Skills (Corey Haines, MIT) — только нужное: соцсети, видео, тексты, лид-магниты, психология, офферы"
+    npx --yes skills@latest add coreyhaines31/marketingskills --skill social video copywriting lead-magnets marketing-psychology offers -g -y -a claude-code
 }
 
 if ($Voice) {
