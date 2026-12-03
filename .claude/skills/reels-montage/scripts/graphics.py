@@ -520,3 +520,57 @@ def chat_frame(style: dict, user: str, reply: str, lt: float, type_dur: float, l
                 d.text((68, yy), line, font=fb, fill=_rgba(style["ink"]))
                 yy += lh
     return im
+
+
+# ================================================================ "studio" panel: marks and app window
+def panel_marks(style: dict, panel: Image.Image, step: str | None, counter: str | None):
+    """Registration crosses in the corners, a step tag on top and a [ 01 / 10 ] counter at the bottom."""
+    d = ImageDraw.Draw(panel)
+    W, H = panel.size
+    col = _rgba(style.get("muted", "#9A9A9A"), 200)
+    for cx, cy in ((48, 150), (W - 48, 150), (48, H - 48), (W - 48, H - 48)):
+        d.line([(cx - 12, cy), (cx + 12, cy)], fill=col, width=2)
+        d.line([(cx, cy - 12), (cx, cy + 12)], fill=col, width=2)
+    if step:
+        f = font(style, "label", 22)
+        t = step.upper()
+        w = sum(f.getlength(c) for c in t) + 4 * (len(t) - 1) + 44
+        x0 = (W - w) / 2
+        d.rounded_rectangle([x0, 136, x0 + w, 176], radius=20, outline=col, width=2)
+        _spaced(d, W / 2, 144, t, f, col, 4)
+    if counter:
+        _spaced(d, W / 2, H - 62, counter, font(style, "label", 22), col, 3)
+
+
+def window_frame(style: dict, title: str, lines: list, lt: float, type_dur: float, dark: bool = True) -> Image.Image:
+    """macOS-style window; its lines type themselves (terminal / document)."""
+    W = 900
+    fb = font(style, "body", 36)
+    a, de = fb.getmetrics()
+    lh = a + de + 10
+    H = 74 + 36 + max(1, len(lines)) * lh + 40
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    bg, bar, ink = (("#1B1B1D", "#2A2A2D", "#EDEDED") if dark else ("#FFFFFF", "#ECEBE8", "#1A1A1A"))
+    d.rounded_rectangle([0, 0, W - 1, H - 1], radius=22, fill=_rgba(bg))
+    d.rounded_rectangle([0, 0, W - 1, 74], radius=22, fill=_rgba(bar))
+    d.rectangle([0, 50, W - 1, 74], fill=_rgba(bar))
+    for k, c in enumerate(("#FF5F57", "#FEBC2E", "#28C840")):
+        d.ellipse([30 + k * 34, 26, 52 + k * 34, 48], fill=_rgba(c))
+    if title:
+        ft = font(style, "label", 22)
+        d.text(((W - ft.getlength(title)) / 2, 25), title, font=ft, fill=_rgba(ink, 170))
+    total = sum(len(x) for x in lines)
+    shown = int(total * min(1.0, max(0.0, lt / type_dur)))
+    y, used = 74 + 36, 0
+    for line in lines:
+        part = line[: max(0, shown - used)]
+        d.text((44, y), part, font=fb, fill=_rgba(ink))
+        if len(part) < len(line):
+            if int(lt * 2) % 2 == 0:
+                cx = 44 + fb.getlength(part) + 3
+                d.rectangle([cx, y + 6, cx + 12, y + a], fill=_rgba(style["accent"]))
+            break
+        used += len(line)
+        y += lh
+    return im

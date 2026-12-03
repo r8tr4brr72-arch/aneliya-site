@@ -51,6 +51,7 @@ class Compositor:
         self.els: list[Element] = []
         self.overlay_intervals: list[tuple[float, float]] = []   # top-of-frame inserts: subtitles step aside
         self.hide_sub_intervals: list[tuple[float, float]] = []  # full-frame chapter wipes: no subtitles
+        self.top_intervals: list[tuple[float, float]] = []       # graphics panel on top, speaker in the lower half
 
     def add(self, el: Element):
         if el.end - el.start >= 0.12:
@@ -158,7 +159,15 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
         if s1 - s0 < 0.3:
             continue
         layout = sc.get("layout", "split")
-        if layout == "split":
+        theme = sc.get("theme", "light")
+        sst = dict(style)
+        if theme == "dark":   # dark panel: light ink, dark cards
+            sst.update(ink=style["text"], card_text=style["text"], card_bg=style.get("card_bg_dark", "#232323"),
+                      placeholder=style.get("placeholder_dark", "#3A3A3A"), muted=style.get("muted_dark", "#9A9A9A"))
+        if layout == "top":
+            comp.top_intervals.append((s0, s1, theme))
+            top, bottom = style.get("top_panel_area", [200, 740])
+        elif layout == "split":
             splits.append((s0, s1))
             top, bottom = style["panel_area"]
         else:
@@ -178,24 +187,24 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 continue
             parts = []   # (img, dx, dy, start, anim, sfx, dynamic)
             if typ == "title":
-                parts.append((g.title(style, it["text"], it.get("size")), 0, 0, at, "pop", sfx.get("title"), None))
+                parts.append((g.title(sst, it["text"], it.get("size")), 0, 0, at, "pop", sfx.get("title"), None))
             elif typ == "text":
-                parts.append((g.body_text(style, it["text"], it.get("size")), 0, 0, at, "slide", None, None))
+                parts.append((g.body_text(sst, it["text"], it.get("size")), 0, 0, at, "slide", None, None))
             elif typ == "pill":
-                parts.append((g.pill(style, it["text"], it.get("emoji"), it.get("variant", style.get("pill_variant", "dark"))),
+                parts.append((g.pill(sst, it["text"], it.get("emoji"), it.get("variant", sst.get("pill_variant", "dark"))),
                               0, 0, at, "pop", sfx.get("pill"), None))
             elif typ == "emoji":
                 parts.append((g.emoji(it["emoji"], int(it.get("size", 150))), 0, 0, at, "pop", sfx.get("pill"), None))
             elif typ == "card":
-                parts.append((g.doc_card(style, it.get("title", ""), it.get("text", ""), it.get("emoji"), int(it.get("lines", 3))),
+                parts.append((g.doc_card(sst, it.get("title", ""), it.get("text", ""), it.get("emoji"), int(it.get("lines", 3))),
                               0, 0, at, "pop", sfx.get("card"), None))
             elif typ == "row":
                 # pills side by side, wrapped into centred lines that fit the screen width
                 ims = []
                 for sub in it.get("items", []):
                     sat = max(tl.map(sub["at"]), s0) if "at" in sub else at
-                    im = g.pill(style, sub["text"], sub.get("emoji"), sub.get("variant", style.get("pill_variant", "dark")),
-                                size=sub.get("size", style.get("pill_size", 46) - 4))
+                    im = g.pill(sst, sub["text"], sub.get("emoji"), sub.get("variant", sst.get("pill_variant", "dark")),
+                                size=sub.get("size", sst.get("pill_size", 46) - 4))
                     ims.append((im, sat))
                 lines, cur, cw = [], [], 0
                 for im, sat in ims:
@@ -220,10 +229,10 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 for k, step in enumerate(it.get("steps", [])):
                     sat = max(tl.map(step["at"]), s0) if "at" in step else at + 0.5 * k
                     if k:
-                        ar = g.arrow(style)
+                        ar = g.arrow(sst)
                         parts.append((ar, x, None, sat, "wipe", None, None))
                         x += ar.width + 16
-                    im = g.body_text(style, step["text"], step.get("size", style.get("flow_size", 54)))
+                    im = g.body_text(sst, step["text"], step.get("size", sst.get("flow_size", 54)))
                     parts.append((im, x, None, sat, "pop", sfx.get("pill"), None))
                     x += im.width + 16
             elif typ == "bars":
@@ -232,19 +241,26 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 x = 0
                 for k, b in enumerate(bars):
                     sat = max(tl.map(b["at"]), s0) if "at" in b else at + 0.35 * k
-                    col = b.get("color") or style["bar_colors"][k % len(style["bar_colors"])]
+                    col = b.get("color") or sst["bar_colors"][k % len(sst["bar_colors"])]
                     h = max(12, int(maxh * float(b.get("value", 0.5))))
-                    lab = g.pill(style, b.get("label", ""), b.get("emoji"), "light", size=44)
+                    lab = g.pill(sst, b.get("label", ""), b.get("emoji"), "light", size=44)
                     cx = x + max(bw, lab.width) // 2
-                    parts.append((g.bar_rect(style, bw, h, col), cx - bw // 2, maxh - h, sat, "grow", sfx.get("bar"), None))
+                    parts.append((g.bar_rect(sst, bw, h, col), cx - bw // 2, maxh - h, sat, "grow", sfx.get("bar"), None))
                     parts.append((lab, cx - lab.width // 2, maxh + 16, sat, "pop", None, None))
                     x += max(bw, lab.width) + gap
+            elif typ == "window":
+                lines_w = it.get("lines", [])
+                tdur = float(it.get("type_dur", max(1.0, sum(len(x) for x in lines_w) * 0.04)))
+
+                def dyn(lt, title=it.get("title", ""), lines_w=lines_w, tdur=tdur, dark=it.get("dark", theme != "dark")):
+                    return g.window_frame(sst, title, lines_w, lt, tdur, dark)
+                parts.append((None, 0, 0, at, "fade", sfx.get("card"), (dyn, tdur + 0.5)))
             elif typ == "chat":
                 user, reply = it.get("user", ""), it.get("reply", "")
                 tdur = float(it.get("type_dur", max(1.2, len(user) * 0.045)))
 
                 def dyn(lt, user=user, reply=reply, tdur=tdur, label=it.get("label", "ИИ")):
-                    return g.chat_frame(style, user, reply, lt, tdur, label)
+                    return g.chat_frame(sst, user, reply, lt, tdur, label)
                 parts.append((None, 0, 0, at, "fade", sfx.get("card"), (dyn, tdur + 2.0)))
             elif typ == "counter":
                 v0, v1 = float(it.get("from", 0)), float(it["to"])
@@ -254,7 +270,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
 
                 def dyn(lt, v0=v0, v1=v1, pre=pre, suf=suf, dec=dec, size=size, dur=dur):
                     p = ease_out(min(max(lt / dur, 0), 1))
-                    return g.title(style, f"{pre}{_fmt_num(v0 + (v1 - v0) * p, dec)}{suf}", size)
+                    return g.title(sst, f"{pre}{_fmt_num(v0 + (v1 - v0) * p, dec)}{suf}", size)
                 parts.append((None, 0, 0, at, "fade", sfx.get("counter"), (dyn, dur)))
             else:
                 continue
@@ -275,11 +291,11 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             b["w"], b["h"] = max(ws), max(hs)
             b["fit"] = min(1.0, MAX_W / b["w"]) if b["w"] else 1.0   # shrink wide blocks to screen width
             laid.append(b)
-        gap = style.get("scene_gap", 30)
+        gap = sst.get("scene_gap", 30)
         total = sum(b["h"] * b["fit"] for b in laid) + gap * max(0, len(laid) - 1)
         avail = bottom - top
         scale = min(1.0, avail / total) if total else 1.0
-        y = top + (avail - total * scale) / 2 if style.get("scene_valign", "center") == "center" else top
+        y = top + (avail - total * scale) / 2 if sst.get("scene_valign", "center") == "center" else top
         for b in laid:
             k = scale * b["fit"]
             bw, bh = b["w"] * k, b["h"] * k
@@ -314,11 +330,18 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 prev = [prev[i] for i in b["targets"] if i < len(prev)]
             for k, tb in enumerate(prev):
                 bx, by, bw, bh = tb["box"]
-                ln = g.line(style, int(bw + 40))
+                ln = g.line(sst, int(bw + 40))
                 comp.add(Element(ln, int(bx - 20), int(by + bh / 2 - 4), b["at"] + 0.07 * k, s1, "wipe",
                                  anim_dur=0.28, sfx=sfx.get("strike") if k == 0 else None, z=11,
                                  hold_to_end=s1 >= video_end - 0.01))
 
+        if layout == "top":
+            ph = style["split_y"]
+            bg = style.get("panel_dark", "#151515") if theme == "dark" else style["panel_bg"]
+            panel = Image.new("RGBA", (W, ph), g._rgba(bg))
+            g.panel_marks(sst, panel, sc.get("step"), f"[ {si + 1:02d} / {len(scenes):02d} ]" if plan.get("counter", True) else None)
+            comp.add(Element(panel, 0, 0, s0, s1, "none", z=1,
+                             sfx=sfx.get("scene") if sc.get("sfx", True) else None, hold_to_end=True))
         if layout == "split":
             panel = Image.new("RGBA", (W, style["height"] - style["split_y"]), g._rgba(style["panel_bg"]))
             comp.add(Element(panel, 0, style["split_y"], s0, s1, "none", z=1,

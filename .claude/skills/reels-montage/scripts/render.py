@@ -189,7 +189,7 @@ def _esc(t: str) -> str:
 
 def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Path, sub_end: float,
               splits: list[tuple[float, float]], overlays: list[tuple[float, float]] | None = None,
-              hidden: list[tuple[float, float]] | None = None) -> int:
+              hidden: list[tuple[float, float]] | None = None, tops: list[tuple[float, float]] | None = None) -> int:
     replace = {_norm(a): b for a, b in (plan.get("replace") or {}).items()}
     highlights = [_norm(h) for h in plan.get("highlight", []) if _norm(h)]
     ws = []
@@ -241,9 +241,14 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
             continue                       # a chapter wipe covers the frame
         split = in_split(start + 0.01)
         sty, y = ("SubSplit", style["sub_y_split"]) if split else ("Sub", style["sub_y"])
-        if not split and style.get("sub_y_alt") and any(start < b and end > a for a, b in (overlays or [])):
+        top_hit = next((tt for tt in (tops or []) if start < tt[1] and end > tt[0]), None)
+        if top_hit:   # key phrase on the graphics panel, above the counter — nothing on the speaker
+            sty, y = "SubSplit", style.get("sub_y_top", style["split_y"] - 150)
+            base = ass_color(style["text"] if top_hit[2] == "dark" else style["ink"])
+        elif not split and style.get("sub_y_alt") and any(start < b and end > a for a, b in (overlays or [])):
             y = style["sub_y_alt"]
-        base = ass_color(style["sub_split_color"] if split else style["text"])
+        if not top_hit:
+            base = ass_color(style["sub_split_color"] if split else style["text"])
         pieces = range(len(ch)) if karaoke else [None]
         for wi in pieces:
             ws_ = start if not wi else ch[wi]["s"]
@@ -350,11 +355,27 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
         fg.append(f"[{n_in}:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                   f"fps={fps},setpts=PTS-STARTPTS{blur}[bgsrc]")
         src, n_in = "[bgsrc]", n_in + 1
-    if splits:
-        en = "+".join(f"between(t,{a:.3f},{b - 0.001:.3f})" for a, b in splits)
-        fg.append(f"{src}split=2[va][vb]")
-        fg.append(f"[vb]crop={W}:{style['split_y']}:0:{style['split_crop_y']}[vtop]")
-        fg.append(f"[va][vtop]overlay=0:0:enable='{en}'[base]")
+    tops = comp.top_intervals
+    if splits or tops:
+        strip = style["split_y"]
+        cy = style["split_crop_y"]
+        fg.append(f"{src}split=3[va][vb][vc]")
+        cur = "[va]"
+        if splits:
+            en = "+".join(f"between(t,{a:.3f},{b - 0.001:.3f})" for a, b in splits)
+            fg.append(f"[vb]crop={W}:{strip}:0:{cy}[vtop]")
+            fg.append(f"{cur}[vtop]overlay=0:0:enable='{en}'[vs1]")
+            cur = "[vs1]"
+        else:
+            fg.append("[vb]nullsink")
+        if tops:   # graphics on top, the speaker (whole face) in the lower half
+            en = "+".join(f"between(t,{a:.3f},{b - 0.001:.3f})" for a, b, *_ in tops)
+            fg.append(f"[vc]crop={W}:{H - strip}:0:{min(cy, H - (H - strip))}[vlow]")
+            fg.append(f"{cur}[vlow]overlay=0:{strip}:enable='{en}'[vs2]")
+            cur = "[vs2]"
+        else:
+            fg.append("[vc]nullsink")
+        fg.append(f"{cur}null[base]")
     else:
         fg.append(f"{src}null[base]")
     # privacy: blur (or cover) rectangles from plan["blur"], in output-frame pixels (1080x1920)
@@ -484,7 +505,7 @@ def main():
     env = audio_envelope(body, style["fps"]) if plan.get("audiogram") else None
     build_overlays(comp, plan, style, tl, tl.duration, env, splits)
     n = build_ass(load_json(wd / "words.json")["words"], tl, plan, style, wd / "subs.ass", sub_end, splits,
-                  comp.overlay_intervals, comp.hide_sub_intervals)
+                  comp.overlay_intervals, comp.hide_sub_intervals, comp.top_intervals)
     print(f"Субтитры: {n} фраз, графика: {len(comp.els)} элементов, сцен-панелей: {len(splits)}. Финальная сборка…")
 
     out = Path(args.out) if args.out else video.parent / f"{video.stem}_{'DRAFT' if args.draft else 'REELS'}.mp4"
