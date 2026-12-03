@@ -27,8 +27,22 @@ def key_moments(plan: dict, tl: Timeline) -> list[tuple[float, str]]:
         items = sc.get("items", [])
         what = ", ".join(filter(None, (it.get("text") or it.get("title") or it.get("user") or it.get("type") for it in items)))
         tag = f"{sc.get('step') or 'сцена ' + str(i + 1)} · {sc.get('layout', 'split')}"
-        last = max([tl.map(it.get("at", sc["at"])) for it in items] or [tl.map(sc["at"])])
-        marks.append((last + 1.2, f"{tag}: {what}"[:90]))
+        def ready(it):   # when the element is fully on screen (typing items need their text typed out)
+            t = tl.map(it.get("at", sc["at"]))
+            if it.get("type") == "chat":
+                t += float(it.get("type_dur", max(1.2, len(it.get("user", "")) * 0.045))) + 1.6
+            elif it.get("type") == "window":
+                t += float(it.get("type_dur", max(1.0, sum(len(x) for x in it.get("lines", [])) * 0.04))) + 0.4
+            elif it.get("type") in ("bars", "counter"):
+                t += 1.4
+            return t
+        s0 = tl.map(sc["at"])
+        nxt = sorted(plan.get("scenes", []), key=lambda s: s["at"])
+        s1 = tl.map(nxt[i + 1]["at"]) if i + 1 < len(nxt) else tl.duration
+        if sc.get("until") is not None:
+            s1 = tl.map(sc["until"])
+        last = max([ready(it) for it in items] or [s0 + 1.2])
+        marks.append((min(max(last + 0.6, s0 + 1.0), s1 - 0.15), f"{tag}: {what}"[:90]))
     for ch in plan.get("chapters", []):
         marks.append((tl.map(ch["at"]) + 0.5, f"заставка: {ch.get('num', '')} {ch.get('title', '')}"))
     for c in plan.get("cards", []):

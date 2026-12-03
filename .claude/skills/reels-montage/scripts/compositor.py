@@ -162,7 +162,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
         theme = sc.get("theme", "light")
         sst = dict(style)
         if theme == "dark":   # dark panel: light ink, dark cards
-            sst.update(ink=style["text"], card_text=style["text"], card_bg=style.get("card_bg_dark", "#232323"),
+            sst.update(bar_colors=[style["accent"], style["text"]], pill_bg=style.get("pill_bg_dark", style["accent"]),
+                       ink=style["text"], card_text=style["text"], card_bg=style.get("card_bg_dark", "#232323"),
                       placeholder=style.get("placeholder_dark", "#3A3A3A"), muted=style.get("muted_dark", "#9A9A9A"))
         if layout == "top":
             comp.top_intervals.append((s0, s1, theme))
@@ -176,11 +177,15 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
 
         # ---- build blocks: each block = list of (img, dx, dy, start, anim, sfx, extra)
         blocks = []
-        for it in sc.get("items", []):
+        for k_it, it in enumerate(sc.get("items", [])):
             typ = it.get("type", "pill")
             at = tl.map(it.get("at", sc["at"]))
-            if at >= s1 - 0.15:
-                continue
+            if at >= s1 - 0.6:
+                # the moment fell into a cut (pause/retake) or past the scene: never drop the insert silently,
+                # show it early in the scene instead, staggered by its order
+                at = s0 + 0.3 + 0.4 * k_it
+                if at >= s1 - 0.3:
+                    continue
             at = max(at, s0)
             if typ == "strike":
                 blocks.append({"strike": True, "at": at, "targets": it.get("targets")})
@@ -203,6 +208,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 ims = []
                 for sub in it.get("items", []):
                     sat = max(tl.map(sub["at"]), s0) if "at" in sub else at
+                    if sat >= s1 - 0.4:
+                        sat = min(at + 0.3 * len(ims), s1 - 0.5)
                     im = g.pill(sst, sub["text"], sub.get("emoji"), sub.get("variant", sst.get("pill_variant", "dark")),
                                 size=sub.get("size", sst.get("pill_size", 46) - 4))
                     ims.append((im, sat))
@@ -228,6 +235,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 x = 0
                 for k, step in enumerate(it.get("steps", [])):
                     sat = max(tl.map(step["at"]), s0) if "at" in step else at + 0.5 * k
+                    if sat >= s1 - 0.4:
+                        sat = min(at + 0.5 * k, s1 - 0.5)
                     if k:
                         ar = g.arrow(sst)
                         parts.append((ar, x, None, sat, "wipe", None, None))
@@ -237,12 +246,14 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                     x += im.width + 16
             elif typ == "bars":
                 bars = it.get("bars", [])
-                bw, gap, maxh = 210, 110, int(it.get("height", 380))
+                bw, gap, maxh = 220, 120, max(320, int(it.get("height", 400)))
                 x = 0
                 for k, b in enumerate(bars):
                     sat = max(tl.map(b["at"]), s0) if "at" in b else at + 0.35 * k
+                    if sat >= s1 - 0.4:
+                        sat = min(at + 0.35 * k, s1 - 0.5)
                     col = b.get("color") or sst["bar_colors"][k % len(sst["bar_colors"])]
-                    h = max(12, int(maxh * float(b.get("value", 0.5))))
+                    h = max(40, int(maxh * max(0.12, float(b.get("value", 0.5)))))
                     lab = g.pill(sst, b.get("label", ""), b.get("emoji"), "light", size=44)
                     cx = x + max(bw, lab.width) // 2
                     parts.append((g.bar_rect(sst, bw, h, col), cx - bw // 2, maxh - h, sat, "grow", sfx.get("bar"), None))
