@@ -87,5 +87,8 @@
     740
   ],
   "split_y": 960,
-  "music_scale": "pentatonic"
+  "music_scale": "pentatonic",
+  "sub_side": true,
+  "sub_side_size": 40,
+  "strip_look": "eq=saturation=1.22:contrast=1.04:brightness=-0.01,vignette=angle=0.6"
 }

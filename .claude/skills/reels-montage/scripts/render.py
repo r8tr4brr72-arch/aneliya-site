@@ -242,7 +242,11 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
         split = in_split(start + 0.01)
         sty, y = ("SubSplit", style["sub_y_split"]) if split else ("Sub", style["sub_y"])
         top_hit = next((tt for tt in (tops or []) if start < tt[1] and end > tt[0]), None)
-        if top_hit:   # key phrase on the graphics panel, above the counter — nothing on the speaker
+        side = style.get("side_sub") if top_hit else None
+        if side:      # small subtitles in the empty space beside the speaker
+            sty, y = "SubSide", side["y"]
+            base = ass_color(style["text"])
+        elif top_hit:   # key phrase on the graphics panel, above the counter — nothing on the speaker
             sty, y = "SubSplit", style.get("sub_y_top", style["split_y"] - 150)
             base = ass_color(style["text"] if top_hit[2] == "dark" else style["ink"])
         elif not split and style.get("sub_y_alt") and any(start < b and end > a for a, b in (overlays or [])):
@@ -265,6 +269,19 @@ def build_ass(words: list[dict], tl: Timeline, plan: dict, style: dict, path: Pa
                         else "\\fad(120,0)\\fscx96\\fscy96\\t(0,160,\\fscx100\\fscy100)")
             else:
                 anim = ""
+            if side:   # left-aligned block, wrapped to the free width
+                per = max(8, int(side["w"] / (style.get("sub_side_size", 40) * 0.5)))
+                rows, cur, n = [], [], 0
+                for wd_, pt in zip(ch, parts):
+                    if cur and n + len(wd_["w"]) + 1 > per:
+                        rows.append(" ".join(cur))
+                        cur, n = [], 0
+                    cur.append(pt)
+                    n += len(wd_["w"]) + 1
+                rows.append(" ".join(cur))
+                events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},SubSide,,0,0,0,,"
+                              f"{{\\an{side['align']}\\pos({side['x']},{y})\\fad(120,0)}}" + "\\N".join(rows))
+                continue
             events.append(f"Dialogue: 0,{_ass_time(ws_)},{_ass_time(we)},{sty},,0,0,0,,"
                           f"{{\\pos({x},{y}){anim}}}" + " ".join(parts))
 
@@ -280,6 +297,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Sub,{style['ass_font']},{style['sub_size']},{white},{white},{ass_color(style['outline'], int(style.get('outline_alpha', 0)))},{ass_color('#000000', int(style.get('shadow_alpha', 0x80)))},0,{it},0,0,100,100,0,0,1,{style['sub_outline']},{style['sub_shadow']},5,70,70,0,1
+Style: SubSide,{style['ass_font']},{style.get('sub_side_size', 40)},{white},{white},{ass_color('#000000', 0x88)},{ass_color('#000000', 0x70)},0,{it},0,0,100,100,0,0,1,1,2,4,60,60,0,1
 Style: SubSplit,{style['ass_font']},{style.get('sub_size_split', style['sub_size'])},{ass_color(style['sub_split_color'])},{white},{ass_color(style['panel_bg'])},{ass_color('#000000', 0xFF)},0,{it},0,0,100,100,0,0,1,0,0,5,70,70,0,1
 
 [Events]
@@ -370,7 +388,8 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
             fg.append("[vb]nullsink")
         if tops:   # graphics on top, the speaker (whole face) in the lower half
             en = "+".join(f"between(t,{a:.3f},{b - 0.001:.3f})" for a, b, *_ in tops)
-            fg.append(f"[vc]crop={W}:{H - strip}:0:{min(cy, H - (H - strip))}[vlow]")
+            look = ("," + style["strip_look"]) if style.get("strip_look") else ""
+            fg.append(f"[vc]crop={W}:{H - strip}:0:{min(cy, H - (H - strip))}{look}[vlow]")
             fg.append(f"{cur}[vlow]overlay=0:{strip}:enable='{en}'[vs2]")
             cur = "[vs2]"
         else:
@@ -489,6 +508,18 @@ def main():
         print(f"Цвет: фирменный фильтр «{style['grade'].get('name', style['name'])}»")
     body = render_segments(video, keep, style, wd, args.draft, info["has_audio"], grade)
     face = face_box(body, tl.duration)
+    if face and style.get("sub_side"):   # studio: subtitles in the empty space beside the speaker, lower half
+        fx, fy, fw, fh = face
+        cy0 = style.get("split_crop_y") if plan.get("split_crop_y") is None else int(plan["split_crop_y"])
+        if plan.get("split_crop_y") is None:
+            cy0 = int(min(max(fy + fh / 2 - style["split_y"] * 0.46, 0), style["height"] - style["split_y"]))
+        face_y = fy - cy0 + style["split_y"] + fh * 0.55
+        left, right = fx - 90, style["width"] - (fx + fw) - 90
+        if max(left, right) >= 230:
+            on_left = left >= right * 0.8
+            style["side_sub"] = {"x": 60 if on_left else fx + fw + 30, "y": int(face_y), "w": int(max(left, right)),
+                                 "align": 4 if on_left else 4}
+            print(f"Субтитры на панели-сценах: сбоку {'слева' if on_left else 'справа'} от лица")
     if plan.get("split_crop_y") is None and face:   # split scenes: the top strip always holds the whole face
         fx, fy, fw, fh = face
         strip = style["split_y"]
