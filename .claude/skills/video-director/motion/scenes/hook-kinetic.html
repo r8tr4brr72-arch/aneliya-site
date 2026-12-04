@@ -1,0 +1,97 @@
+<!doctype html><meta charset="utf-8">
+<!-- Kinetic-typography hook in Anelia's brand (terra on espresso, Playfair italic + spaced Montserrat caps).
+     Params (?key=value): tag, line1, line2, num, word, sub, bg, accent, cream.  Rendered by render_motion.js -->
+<style>
+@font-face{font-family:Play;src:url(../../../reels-montage/assets/fonts/PlayfairDisplay_400Regular_Italic.ttf)}
+@font-face{font-family:PlaySB;src:url(../../../reels-montage/assets/fonts/PlayfairDisplay_600SemiBold_Italic.ttf)}
+@font-face{font-family:Mont;src:url(../../../reels-montage/assets/fonts/Montserrat_500Medium.ttf)}
+html,body{margin:0;background:#000}canvas{display:block}
+</style>
+<canvas width="1080" height="1920"></canvas>
+<script>
+const P = new URLSearchParams(location.search);
+const get = (k, d) => P.get(k) ?? d;
+const T = {tag:get('tag','ЧАСТЬ 2'), l1:get('line1','Я сделала сайт'), l2:get('line2','с телефона'),
+  num:get('num','3'), word:get('word','ПРИЁМА'), sub:get('sub','без единой строчки кода')};
+const C = {bg:get('bg','#1E1511'), acc:get('accent','#B5763C'), cream:get('cream','#F4F0E8')};
+window.SCENE = {w:1080, h:1920, fps:30, dur:6.0};
+const cv = document.querySelector('canvas'), x = cv.getContext('2d');
+const W = 1080, H = 1920, CX = W/2, CY = H/2;
+// ---- easing
+const clamp = (v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const prog = (t,a,b)=>clamp((t-a)/(b-a));
+const eOut = p=>1-Math.pow(1-p,3), eInOut = p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+const spring = p=>p>=1?1:1-Math.exp(-6*p)*Math.cos(10*p);
+const lerp = (a,b,p)=>a+(b-a)*p;
+const rgba = (h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+// ---- helpers
+function spaced(str, y, size, color, track, alpha=1){
+  x.font = `${size}px Mont`; x.fillStyle = rgba(color, alpha); x.textBaseline='middle';
+  const ws=[...str].map(c=>x.measureText(c).width), tw=ws.reduce((a,b)=>a+b,0)+track*(str.length-1);
+  let px=CX-tw/2; [...str].forEach((c,i)=>{x.fillText(c,px,y);px+=ws[i]+track});
+}
+function kinetic(str, y, size, font, color, t0, t, stagger=0.035, rise=70){  // letters rise in one by one
+  x.font = `${size}px ${font}`; x.textBaseline='alphabetic';
+  const chars=[...str], ws=chars.map(c=>x.measureText(c).width), tw=ws.reduce((a,b)=>a+b,0);
+  let px=CX-tw/2;
+  chars.forEach((c,i)=>{
+    const p=eOut(prog(t,t0+i*stagger,t0+i*stagger+0.55));
+    x.save(); x.globalAlpha*=p; x.fillStyle=color;
+    x.translate(px+ws[i]/2, y+(1-p)*rise); x.rotate((1-p)*0.12); x.fillText(c,-ws[i]/2,0); x.restore();
+    px+=ws[i];
+  });
+}
+function rrect(cx,cy,w,h,r){x.beginPath();x.roundRect(cx-w/2,cy-h/2,w,h,Math.min(r,w/2,h/2))}
+function grain(t){ // light film grain, deterministic per frame
+  let s=Math.floor(t*30)*9301+49297; const rnd=()=>(s=(s*233280+49297)%2147483647)/2147483647;
+  x.fillStyle='rgba(255,255,255,0.035)'; for(let i=0;i<1400;i++) x.fillRect(rnd()*W,rnd()*H,2,2);
+}
+// ---- the scene
+window.render = (t)=>{
+  x.setTransform(1,0,0,1,0,0);
+  x.fillStyle=C.bg; x.fillRect(0,0,W,H);
+  // slow camera push for the whole shot
+  const cam = lerp(1,1.05,eInOut(prog(t,0,6)));
+  x.translate(CX,CY); x.scale(cam,cam); x.translate(-CX,-CY);
+  // grid that draws itself
+  const gp=eOut(prog(t,0,1.2)); x.strokeStyle=rgba(C.cream,0.06); x.lineWidth=1.5;
+  for(let i=1;i<6;i++){const gx=i*W/6; x.beginPath();x.moveTo(gx,0);x.lineTo(gx,H*gp);x.stroke();}
+  for(let i=1;i<10;i++){const gy=i*H/10; x.beginPath();x.moveTo(0,gy);x.lineTo(W*gp,gy);x.stroke();}
+  // tag
+  const tagA = prog(t,0.2,0.7)*(1-prog(t,5.4,5.8));
+  spaced(T.tag, 330, 30, C.cream, lerp(22,9,eOut(prog(t,0.2,1.2))), tagA*0.85);
+  // act 1: two lines of kinetic type, accent rule underneath
+  const out1 = eInOut(prog(t,2.55,3.05));          // lines leave upward
+  x.save(); x.globalAlpha=1-out1; x.translate(0,-out1*120);
+  kinetic(T.l1, CY-60, 108, 'Play', C.cream, 0.35, t);
+  kinetic(T.l2, CY+90, 108, 'PlaySB', C.acc, 1.05, t);
+  x.restore();
+  // the shape: rule → phone outline → filled circle → full-frame wipe
+  const pr = eInOut(prog(t,0.1,0.9));              // rule grows
+  const ph = eInOut(prog(t,1.6,2.4));              // rule opens into a phone frame
+  const ci = spring(prog(t,3.0,3.8));              // phone becomes a circle
+  const wipe = eInOut(prog(t,5.25,6.0));           // circle floods the frame
+  let w = lerp(lerp(0,620,pr), 860, ph), h = lerp(4, 640, ph), r = lerp(2, 70, ph);
+  let cy = lerp(CY+190, CY+20, ph);
+  if (t>3.0){ w=lerp(860,330,ci); h=lerp(640,330,ci); r=lerp(70,165,ci); cy=lerp(CY+20,CY-40,ci); }
+  if (wipe>0){ const R=lerp(165,1300,wipe); w=h=2*R; r=R; }
+  if (t<3.0){ x.strokeStyle=C.acc; x.lineWidth=lerp(4,5,ph); rrect(CX,cy,w,h,r); x.stroke(); }
+  else { x.fillStyle=C.acc; rrect(CX,cy,w,h,r); x.fill(); }
+  // act 2: the number inside the circle, word with closing tracking, sub line
+  if (t>3.0){
+    const np = spring(prog(t,3.25,4.1));
+    x.save(); x.translate(CX,CY-40); x.scale(np,np); x.globalAlpha=clamp(np)*(1-wipe);
+    x.font='230px PlaySB'; x.fillStyle=C.cream; x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(T.num,0,18); x.restore(); x.textAlign='start';
+    const wp = eOut(prog(t,3.5,4.6));
+    spaced(T.word, CY+230, 54, C.cream, lerp(60,16,wp), wp*(1-wipe));
+    kinetic(T.sub, CY+340, 46, 'Play', rgba(C.cream,0.8), 4.0, t, 0.02, 30);
+  }
+  x.setTransform(1,0,0,1,0,0);
+  if (wipe>0.98){ x.fillStyle=C.acc; x.fillRect(0,0,W,H); }
+  // vignette + grain
+  const g=x.createRadialGradient(CX,CY,H*0.25,CX,CY,H*0.75); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0.45)');
+  x.fillStyle=g; x.fillRect(0,0,W,H); grain(t);
+};
+render(0);
+</script>
