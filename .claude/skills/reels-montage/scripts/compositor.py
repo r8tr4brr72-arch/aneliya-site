@@ -197,6 +197,12 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             face = style.get("face")
             if face and style.get("overlay_auto"):   # inserts live in the headroom, never on the face
                 top = int(style.get("overlay_top", top))
+                for h in plan.get("headers", []):   # a header on screen keeps the card below it (cream on cream vanishes)
+                    hs = tl.map(h["at"])
+                    he = hs + float(h.get("dur", 2.5))
+                    if hs < s1 and he > s0:
+                        top = max(top, int(style.get("header_y", 240)) + int(style.get("header_clear", 70))
+                                  + int(style.get("overlay_card_pad", 0)))
                 gap = 40 + (int(style.get("overlay_card_pad", 0)) if style.get("overlay_card") else 0)   # the card's padding must clear the hair too
                 bottom = int(min(style.get("overlay_bottom_max", 1000), face[1] - face[3] * 0.3 - gap))
                 if bottom - top < 260:
