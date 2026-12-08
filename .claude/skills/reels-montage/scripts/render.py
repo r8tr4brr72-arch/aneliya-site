@@ -704,7 +704,8 @@ def main():
         d = min(d, tl.duration - s0)
         if d > 0.3:
             plan["_broll_out"].append({**b, "s0": s0, "d": d})
-    comp = Compositor(style["width"], style["height"], style["fps"])
+    comp = Compositor(style["width"], style["height"], style["fps"],
+                      depth=plan.get("motion", style.get("motion")) == "depth")
     splits = build_scenes(comp, plan, style, tl, tl.duration)
     env = audio_envelope(body, style["fps"]) if plan.get("audiogram") else None
     build_overlays(comp, plan, style, tl, tl.duration, env, splits)

@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 import graphics as g
 from common import Timeline
@@ -46,17 +46,66 @@ def ease_out(p: float) -> float:
     return 1 - (1 - p) ** 3
 
 
+def _tilt(img: Image.Image, ang: float) -> Image.Image:
+    """Rotate a flat element around its horizontal axis in perspective (ang in radians, >0: top leans away)."""
+    if abs(ang) < 0.01:
+        return img
+    w, h = img.size
+    k = 0.28 * math.sin(abs(ang))              # how much the far edge narrows
+    nh = max(1, round(h * math.cos(ang)))
+    far = w * k / 2
+    # target quad (tl, tr, br, bl) in the output; far edge is the top when ang > 0
+    if ang > 0:
+        quad = [(far, 0), (w - far, 0), (w, nh), (0, nh)]
+    else:
+        quad = [(0, 0), (w, 0), (w - far, nh), (far, nh)]
+    src = [(0, 0), (w, 0), (w, h), (0, h)]
+    import numpy as np
+    A, B = [], []
+    for (xo, yo), (xs, ys) in zip(quad, src):       # solve output->source homography
+        A.append([xo, yo, 1, 0, 0, 0, -xs * xo, -xs * yo]); B.append(xs)
+        A.append([0, 0, 0, xo, yo, 1, -ys * xo, -ys * yo]); B.append(ys)
+    c = np.linalg.solve(np.array(A, float), np.array(B, float))
+    return img.transform((w, nh), Image.PERSPECTIVE, tuple(c), Image.BICUBIC)
+
+
+def _depth_shadow(img: Image.Image, blur: int = 22, dy: int = 18, alpha: float = 0.32) -> tuple[Image.Image, int]:
+    """Soft long shadow + tight contact shadow under the element; returns the image and the added padding."""
+    pad = blur * 2 + dy
+    a = img.split()[3]
+    out = Image.new("RGBA", (img.width + 2 * pad, img.height + 2 * pad), (0, 0, 0, 0))
+    for b, oy, al in ((blur, dy, alpha), (max(2, blur // 5), max(2, dy // 5), alpha * 0.9)):
+        sh = Image.new("RGBA", img.size, (12, 6, 4, 255))
+        sh.putalpha(a.point(lambda v, al=al: int(v * al)))
+        lay = Image.new("RGBA", out.size, (0, 0, 0, 0))
+        lay.alpha_composite(sh, (pad, pad + oy))
+        out.alpha_composite(lay.filter(ImageFilter.GaussianBlur(b)))
+    out.alpha_composite(img, (pad, pad))
+    return out, pad
+
+
 class Compositor:
-    def __init__(self, W: int, H: int, fps: int):
+    def __init__(self, W: int, H: int, fps: int, depth: bool = False):
         self.W, self.H, self.fps = W, H, fps
+        self.depth = depth          # «объём»: 3D-вход с наклоном и смазом, тени, лёгкое парение, мягкий уход
         self.els: list[Element] = []
         self.overlay_intervals: list[tuple[float, float]] = []   # top-of-frame inserts: subtitles step aside
         self.hide_sub_intervals: list[tuple[float, float]] = []  # full-frame chapter wipes: no subtitles
         self.top_intervals: list[tuple[float, float]] = []       # graphics panel on top, speaker in the lower half
 
     def add(self, el: Element):
-        if el.end - el.start >= 0.12:
-            self.els.append(el)
+        if el.end - el.start < 0.12:
+            return
+        if self.depth and el.img is not None and 8 <= el.z <= 35 and not el.meta.get("flat") \
+                and el.anim not in ("none", "wipe", "grow"):
+            a = el.img.split()[3]
+            cover = sum(1 for v in a.resize((40, 20)).getdata() if v > 128) / 800
+            # bare text gets only a faint lift; plates and cards get the full long shadow
+            el.img, pad = _depth_shadow(el.img, 10, 6, 0.16) if cover < 0.45 else _depth_shadow(el.img)
+            el.x, el.y = el.x - pad, el.y - pad
+            el.meta["depth"] = True
+            el.meta["phase"] = (len(self.els) * 1.7) % 6.28
+        self.els.append(el)
 
     # ------------------------------------------------------------------ per-frame
     def _state(self, el: Element, t: float):
@@ -66,6 +115,8 @@ class Compositor:
         x, y, alpha = el.x, el.y, 1.0
         if el.dynamic and "cx" in el.meta:
             x = round(el.meta["cx"] - img.width / 2)
+        if el.meta.get("depth"):
+            return self._depth_state(el, img, x, y, lt, t)
         if el.anim in ("pop", "fade", "slide") and lt < el.anim_dur:
             p = max(lt / el.anim_dur, 0.0)
             alpha = min(1.0, p / 0.45)
@@ -88,10 +139,44 @@ class Compositor:
             alpha *= max(0.0, (el.end - t) / FADE_OUT)
         return img, x, y, alpha
 
+    DEPTH_IN, DEPTH_OUT = 0.55, 0.32
+
+    def _depth_state(self, el: Element, img, x, y, lt, t):
+        """Entrance: comes from depth (tilted back, smaller, motion-blurred) and settles with a spring;
+        idle: floats a few px; exit: sinks back and blurs out."""
+        alpha, ang, s, blur, dy = 1.0, 0.0, 1.0, 0.0, 0.0
+        if lt < self.DEPTH_IN:
+            p = max(lt / self.DEPTH_IN, 0.0)
+            sp = spring(p)
+            alpha = min(1.0, p / 0.35)
+            ang = 0.9 * (1 - sp)                     # ~50° back → flat, with a small overshoot past flat
+            s = 0.78 + 0.22 * sp
+            dy = 90 * (1 - ease_out(p))
+            blur = 9 * (1 - ease_out(min(1.0, p * 1.6)))
+        dy += 5 * math.sin(2 * math.pi * lt / 3.4 + el.meta.get("phase", 0))   # idle float
+        out_left = el.end - t
+        if not el.hold_to_end and out_left < self.DEPTH_OUT:
+            q = 1 - max(out_left, 0) / self.DEPTH_OUT
+            alpha *= 1 - q
+            s *= 1 - 0.08 * q
+            ang -= 0.5 * q
+            blur = max(blur, 7 * q)
+        if ang:
+            img = _tilt(img, ang)
+        if abs(s - 1) > 0.005:
+            img = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.BILINEAR)
+        if blur > 0.5:
+            img = img.filter(ImageFilter.GaussianBlur(blur))
+        cx, cy = x + el.img.width / 2, y + el.img.height / 2
+        return img, round(cx - img.width / 2), round(cy - img.height / 2 + dy), alpha
+
     def _key(self, t: float, active: list[Element]):
         parts = []
         for el in active:
             lt = t - el.start
+            if el.meta.get("depth"):     # always moving a little
+                parts.append((id(el), round(t, 3)))
+                continue
             animating = lt < max(el.anim_dur, el.dyn_dur) or (not el.hold_to_end and el.end - t < FADE_OUT)
             parts.append((id(el), round(t, 3) if animating else None))
         return tuple(parts)
