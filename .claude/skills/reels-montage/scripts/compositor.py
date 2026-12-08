@@ -222,6 +222,44 @@ class Compositor:
 
 
 # ====================================================================== scenes
+def _clip_frames(it: dict, plan: dict, width: int):
+    """Decode a clip once to a raw RGBA cache next to it and return (frame(lt) -> Image, duration)."""
+    import json
+    import subprocess
+    from pathlib import Path
+    import numpy as np
+    f = Path(it["file"])
+    if not f.is_absolute():
+        f = (Path(plan.get("video", ".")).parent / f).resolve()
+    if not f.exists():
+        print(f"  ! вставка-клип не найдена: {f}")
+        return None, 0
+    pr = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                    "stream=width,height,r_frame_rate", "-of", "json", str(f)],
+                                   capture_output=True, text=True).stdout)["streams"][0]
+    w = width // 2 * 2
+    h = int(pr["height"] * w / pr["width"]) // 2 * 2
+    raw = f.with_suffix(f".{w}x{h}.rgba")
+    if not raw.exists() or raw.stat().st_mtime < f.stat().st_mtime:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(f), "-vf", f"scale={w}:{h},fps=30",
+                        "-f", "rawvideo", "-pix_fmt", "rgba", str(raw)], check=True)
+    data = np.memmap(raw, dtype=np.uint8, mode="r")
+    n = data.size // (w * h * 4)
+    frames = data[: n * w * h * 4].reshape(n, h, w, 4)
+    r = float(it.get("radius", 26))
+
+    def frame(lt, frames=frames, n=n):
+        k = min(max(int(lt * 30), 0), n - 1)
+        im = Image.fromarray(np.array(frames[k]), "RGBA")
+        if r:
+            msk = Image.new("L", im.size, 0)
+            from PIL import ImageDraw
+            ImageDraw.Draw(msk).rounded_rectangle([0, 0, im.width - 1, im.height - 1], radius=int(r), fill=255)
+            im.putalpha(msk)
+        return im
+    return frame, n / 30
+
+
 def _fmt_num(v: float, decimals: int = 0) -> str:
     s = f"{v:,.{decimals}f}".replace(",", " ").replace(" ", " ")
     return s
@@ -251,6 +289,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             n0 = tl.map(nxt["at"])
             same = sc.get("layout", "split") in ("top", "split") and nxt.get("layout", "split") in ("top", "split")
             if same and 0 < n0 - s1 < float(style.get("panel_gap_fill", 1.5)):
+                s1 = n0
+            if s1 > n0 > s0:      # scenes never overlap: the next one takes over (no two cards at once)
                 s1 = n0
         if si > 0 and s0 - prev_end_panel < 0.05 and s0 > prev_end_panel:
             s0 = prev_end_panel
@@ -317,6 +357,10 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             elif typ == "pill":
                 parts.append((g.pill(sst, it["text"], it.get("emoji"), it.get("variant", sst.get("pill_variant", "dark"))),
                               0, 0, at, "pop", sfx.get("pill"), None))
+            elif typ == "clip":   # a short video inside the scene (drawn watercolor insert, screen recording)
+                dyn_c, cdur = _clip_frames(it, plan, int(it.get("width", 600)))
+                if dyn_c:
+                    parts.append((None, 0, 0, at, "fade", sfx.get("card"), (dyn_c, cdur)))
             elif typ == "emoji":
                 parts.append((g.emoji(it["emoji"], int(it.get("size", 150))), 0, 0, at, "pop", sfx.get("pill"), None))
             elif typ == "card":

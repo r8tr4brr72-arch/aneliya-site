@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf-8">
+<!-- «Рисованная вставка»: акварель и тушь (p5.brush) рисуются на глазах.
+     Рисунок задаётся данными — массив LAYERS: каждый слой рисуется p5.brush и «высыхает»,
+     а в видео проявляется по-своему: тушь — по ходу линии, акварель — растекается пятном от точки, фон — проступает.
+     Новый рисунок по теме = новый файл с другим LAYERS (остальное не трогать).
+     Параметры: ?w=1080&h=1350&dur=4.5&paper=%23F4F0E8 -->
+<script src="../vendor/p5.brush-3.3.0.js"></script>
+<style>html,body{margin:0;background:#000}#out{display:block}.brushhost canvas{display:none}</style>
+<canvas id="out"></canvas>
+<script>
+const Q = new URLSearchParams(location.search);
+const W = +(Q.get('w') || 1080), H = +(Q.get('h') || 1350), DUR = +(Q.get('dur') || 4.5);
+const PAPER = Q.get('paper') || '#F4F0E8';
+const INK = '#2A1D16', TERRA = '#B5763C', TERRA2 = '#D9A47A', OLIVE = '#6B7046', OLIVE2 = '#A3A77A', SKY = '#E8DCCB';
+window.SCENE = {w: W, h: H, fps: 30, dur: DUR};
+
+// ---------------------------------------------------------------- the drawing (data)
+// reveal: 'fade' | 'bloom' (from `at`, radius `r`) | 'ink' (along `path`)
+const cx = W / 2, cy = H * 0.5;
+const phone = {x: cx - 210, y: cy - 400, w: 420, h: 800, r: 64};
+const rr = (x, y, w, h, r, n = 10) => {       // rounded-rect outline as points (for ink reveal and for brush.spline)
+  const pts = [], arc = (ax, ay, a0) => { for (let i = 0; i <= n; i++) { const a = (a0 + 90 * i / n) * Math.PI / 180; pts.push([ax + Math.cos(a) * r, ay + Math.sin(a) * r]); } };
+  arc(x + w - r, y + r, -90); arc(x + w - r, y + h - r, 0); arc(x + r, y + h - r, 90); arc(x + r, y + r, 180); pts.push(pts[0]);
+  return pts;
+};
+const phonePath = rr(phone.x, phone.y, phone.w, phone.h, phone.r);
+const sprig = [[cx + 230, cy + 430], [cx + 270, cy + 250], [cx + 280, cy + 80], [cx + 262, cy - 90]];
+const leaves = [[cx + 266, cy + 300, -30], [cx + 278, cy + 170, 25], [cx + 280, cy + 40, -28], [cx + 268, cy - 60, 22]];
+const leafPoly = (x, y, a, s = 95) => { const r = a * Math.PI / 180, out = [];
+  for (let i = 0; i < 14; i++) { const t = i / 13 * Math.PI * 2, lx = Math.cos(t) * s, ly = Math.sin(t) * s * 0.36;
+    out.push([x + lx * Math.cos(r) - ly * Math.sin(r) + Math.cos(r) * s, y + lx * Math.sin(r) + ly * Math.cos(r) + Math.sin(r) * s]); } return out; };
+const sx = phone.x + 46, sw = phone.w - 92;
+
+const LAYERS = [
+  {reveal: 'fade', t: [0.0, 0.5], draw() { brush.noStroke(); brush.fill(SKY, 60); brush.fillBleed(0.35); brush.fillTexture(0.6, 0.15); brush.rect(-40, -40, W + 80, H + 80); }},
+  {reveal: 'bloom', at: [cx - 120, cy - 220], r: 520, t: [0.2, 1.2], draw() { brush.noStroke(); brush.fill(TERRA2, 150); brush.fillBleed(0.3, 'out'); brush.fillTexture(0.5, 0.5); brush.circle(cx - 120, cy - 220, 300, 0.35); }},
+  {reveal: 'ink', path: phonePath, width: 60, t: [0.7, 1.9], draw() { brush.noFill(); brush.set('2B', INK, 3.2); brush.spline(phonePath.map(p => [...p, 1]), 0.2);
+      brush.set('HB', INK, 2); brush.line(cx - 40, phone.y + 26, cx + 40, phone.y + 26); }},
+  {reveal: 'bloom', at: [cx, cy - 120], r: 560, t: [1.7, 2.5], draw() { brush.noStroke(); brush.fill('#FBF7F0', 210); brush.fillBleed(0.12); brush.fillTexture(0.3, 0.2);
+      brush.rect(sx, phone.y + 70, sw, phone.h - 150); }},
+  {reveal: 'ink', path: [[sx + 20, phone.y + 140], [sx + sw - 20, phone.y + 140], [sx + 20, phone.y + 420], [sx + sw - 60, phone.y + 420], [sx + 20, phone.y + 470], [sx + sw - 110, phone.y + 470], [sx + 20, phone.y + 520], [sx + sw - 90, phone.y + 520]],
+   width: 40, t: [2.3, 3.1], draw() { brush.noFill(); brush.set('HB', INK, 2.2); brush.line(sx + 20, phone.y + 140, sx + sw - 20, phone.y + 140);
+      brush.set('pen', INK, 1.4); [[420, 60], [470, 110], [520, 90]].forEach(([y, e]) => brush.line(sx + 20, phone.y + y, sx + sw - e, phone.y + y)); }},
+  {reveal: 'bloom', at: [cx, phone.y + 280], r: 220, t: [2.6, 3.3], draw() { brush.noStroke(); brush.fill(OLIVE2, 170); brush.fillBleed(0.2); brush.fillTexture(0.5, 0.4);
+      brush.circle(cx - 40, phone.y + 270, 95, 0.4); brush.fill(TERRA, 200); brush.circle(cx + 70, phone.y + 240, 52, 0.4); }},
+  {reveal: 'bloom', at: [cx, phone.y + 640], r: 200, t: [3.0, 3.6], draw() { brush.noStroke(); brush.fill(TERRA, 225); brush.fillBleed(0.1); brush.fillTexture(0.4, 0.3);
+      brush.rect(sx + 40, phone.y + 600, sw - 80, 76); }},
+  {reveal: 'ink', path: sprig, width: 34, t: [2.9, 3.7], draw() { brush.noFill(); brush.set('charcoal', OLIVE, 2.6); brush.spline(sprig.map(p => [...p, 0.9]), 0.6); }},
+  {reveal: 'bloom', at: [cx + 290, cy + 120], r: 420, t: [3.4, 4.2], draw() { brush.noStroke(); brush.fillBleed(0.22); brush.fillTexture(0.4, 0.5);
+      leaves.forEach(([x, y, a], i) => { brush.fill(i % 2 ? OLIVE : OLIVE2, 190); brush.polygon(leafPoly(x, y, a)); }); }},
+];
+
+// ---------------------------------------------------------------- paint every stage once (each layer dries)
+const host = document.createElement('div'); host.className = 'brushhost'; document.body.appendChild(host);
+brush.createCanvas(W, H, {parent: host, pixelDensity: 1});
+brush.scaleBrushes(3.2); brush.angleMode(brush.DEGREES);
+const gl = host.querySelector('canvas');
+const snap = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(gl, 0, 0); return c; };
+brush.clear(PAPER); brush.render();
+const stages = [snap()];
+LAYERS.forEach((L, i) => { brush.seed(100 + i); brush.push(); brush.translate(-W / 2, -H / 2); L.draw(); brush.pop(); brush.render(); stages.push(snap()); });
+
+// ---------------------------------------------------------------- per-frame reveal
+const out = document.getElementById('out'); out.width = W; out.height = H;
+const o = out.getContext('2d');
+const m = document.createElement('canvas'); m.width = W; m.height = H; const mx = m.getContext('2d');
+const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tx = tmp.getContext('2d');
+const clamp = v => Math.max(0, Math.min(1, v)), eOut = p => 1 - Math.pow(1 - p, 3), eIO = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+function pathUpTo(path, p) {      // the first p (0..1) of a polyline, by length
+  const seg = []; let tot = 0;
+  for (let i = 1; i < path.length; i++) { const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); seg.push(d); tot += d; }
+  let left = tot * p; const pts = [path[0]];
+  for (let i = 1; i < path.length && left > 0; i++) { const d = seg[i - 1], k = Math.min(1, left / d);
+    pts.push([path[i - 1][0] + (path[i][0] - path[i - 1][0]) * k, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * k]); left -= d; }
+  return pts;
+}
+function mask(L, p, li) {
+  mx.clearRect(0, 0, W, H); mx.fillStyle = mx.strokeStyle = '#fff';
+  if (L.reveal === 'ink') {
+    const pts = pathUpTo(L.path, p); mx.lineWidth = L.width || 40; mx.lineCap = mx.lineJoin = 'round';
+    mx.beginPath(); pts.forEach(([x, y], i) => i ? mx.lineTo(x, y) : mx.moveTo(x, y)); mx.stroke();
+  } else if (L.reveal === 'bloom') {      // a wet stain spreading from a point, uneven edge
+    const R = L.r * eOut(p); mx.filter = 'blur(14px)'; mx.beginPath();
+    for (let k = 0; k <= 48; k++) { const a = k / 48 * Math.PI * 2;
+      const n = 1 + 0.18 * Math.sin(a * 3 + li) + 0.1 * Math.sin(a * 7 + li * 2.3);
+      const x = L.at[0] + Math.cos(a) * R * n, y = L.at[1] + Math.sin(a) * R * n; k ? mx.lineTo(x, y) : mx.moveTo(x, y); }
+    mx.fill(); mx.filter = 'none';
+  } else { mx.globalAlpha = p; mx.fillRect(0, 0, W, H); mx.globalAlpha = 1; }
+}
+window.render = (t) => {
+  // camera: slow push-in, gives the flat paper some depth
+  const z = 1 + 0.035 * eIO(clamp(t / DUR));
+  let k = 0; while (k < LAYERS.length && t >= LAYERS[k].t[1]) k++;    // layers fully done
+  tx.clearRect(0, 0, W, H); tx.drawImage(stages[k], 0, 0);
+  for (let i = k; i < LAYERS.length; i++) {            // layers in progress (they may overlap in time)
+    const L = LAYERS[i], p = clamp((t - L.t[0]) / (L.t[1] - L.t[0]));
+    if (p <= 0) continue;
+    mask(L, p, i);
+    mx.globalCompositeOperation = 'source-in'; mx.drawImage(stages[i + 1], 0, 0); mx.globalCompositeOperation = 'source-over';
+    tx.drawImage(m, 0, 0);
+  }
+  o.setTransform(1, 0, 0, 1, 0, 0); o.fillStyle = PAPER; o.fillRect(0, 0, W, H);
+  o.setTransform(z, 0, 0, z, W / 2 * (1 - z), H / 2 * (1 - z)); o.drawImage(tmp, 0, 0);
+};
+render(0);
+</script>

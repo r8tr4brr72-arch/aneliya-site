@@ -21,7 +21,7 @@ const path = require('path');
   const n = Math.round(S.dur * S.fps);
   const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(S.fps), '-i', '-',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-  const canvas = await page.$('canvas');
+  const canvas = (await page.$('canvas#out')) || (await page.$('canvas'));
   for (let i = 0; i < n; i++) {
     await page.evaluate((t) => window.render(t), i / S.fps);
     const buf = await canvas.screenshot({ type: 'png' });
