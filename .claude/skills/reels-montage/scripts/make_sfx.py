@@ -97,6 +97,69 @@ def counter() -> np.ndarray:
     return out
 
 
+# ---------------------------------------------------------------- soft, natural set (2026-12-09)
+def _lp(x, cutoff):
+    a = np.exp(-2 * np.pi * np.asarray(cutoff, float) / SR) * np.ones(x.size)
+    out, y = np.zeros(x.size), 0.0
+    for i in range(x.size):
+        y = a[i] * y + (1 - a[i]) * x[i]
+        out[i] = y
+    return out
+
+
+def paper() -> np.ndarray:
+    """Sheet of paper sliding onto a table: soft, dry rustle."""
+    n = int(SR * 0.26)
+    t = np.arange(n) / SR
+    rng = np.random.default_rng(21)
+    noise = rng.standard_normal(n)
+    grains = (rng.random(n) < 0.004) * rng.standard_normal(n) * 3     # tiny crinkles
+    x = _lp(noise + grains, 2600) - _lp(noise + grains, 700)          # band 0.7–2.6 kHz
+    env = np.sin(np.pi * np.minimum(t / 0.2, 1)) ** 1.2 * np.exp(-t * 6)
+    return x * env
+
+
+def wood() -> np.ndarray:
+    """Soft wooden tap (like a small wooden block), warm and short."""
+    t = np.arange(int(SR * 0.16)) / SR
+    tone = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, a, d in ((620, 1.0, 38), (1480, 0.45, 60), (2650, 0.15, 90)))
+    tap = np.random.default_rng(5).standard_normal(t.size) * np.exp(-t * 900) * 0.3
+    return (tone + tap) * np.minimum(1, t * 2500)
+
+
+def kalimba() -> np.ndarray:
+    """Thumb-piano pluck: gentle, musical, slightly inharmonic."""
+    t = np.arange(int(SR * 0.7)) / SR
+    f = 880.0
+    tone = (np.sin(2 * np.pi * f * t) * np.exp(-t * 6) + 0.25 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 18)
+            + 0.08 * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t * 30))
+    return tone * np.minimum(1, t * 900) * 0.7
+
+
+def drop() -> np.ndarray:
+    """Water drop: a soft rising 'bloop'."""
+    t = np.arange(int(SR * 0.14)) / SR
+    freq = 520 + 900 * (1 - np.exp(-t * 40))
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    return np.sin(phase) * np.exp(-t * 32) * np.minimum(1, t * 1200) * 0.7
+
+
+def breath() -> np.ndarray:
+    """Airy, low whoosh — like a breath, quieter and darker than swish."""
+    n = int(SR * 0.4)
+    t = np.arange(n) / SR
+    noise = np.random.default_rng(17).standard_normal(n)
+    x = _lp(noise, 500 + 1400 * np.sin(np.pi * t / t[-1]) ** 2)
+    return x * np.sin(np.pi * t / t[-1]) ** 2
+
+
+def chime() -> np.ndarray:
+    """Tiny bamboo-like chime, very soft, for final cards."""
+    t = np.arange(int(SR * 0.9)) / SR
+    tone = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, a, d in ((1046, 1.0, 5), (1568, 0.5, 7), (2349, 0.2, 10)))
+    return tone * np.minimum(1, t * 400) * 0.5
+
+
 if __name__ == "__main__":
     write("soft_pop.wav", soft_pop())
     write("swish.wav", swish())
@@ -105,4 +168,6 @@ if __name__ == "__main__":
     write("pop.wav", pop())
     write("whoosh.wav", whoosh())
     write("click.wav", click())
+    for fn in (paper, wood, kalimba, drop, breath, chime):
+        write(f"{fn.__name__}.wav", fn())
     print("ok:", ", ".join(p.name for p in SFX_DIR.glob("*.wav")))

@@ -88,8 +88,8 @@
   "overlay_card": true,
   "overlay_card_bg": "#F4F0E8",
   "overlay_card_alpha": 0.94,
-  "overlay_card_pad": 44,
-  "overlay_card_radius": 34,
+  "overlay_card_pad": 34,
+  "overlay_card_radius": 28,
   "step_numerals": true,
   "step_label": "ПРИЁМ",
   "numeral_size": 300,
@@ -106,5 +106,7 @@
   },
   "ig_right_edge": 920,
   "sub_below_k": 1.02,
-  "sub_below_pad": 55
+  "sub_below_pad": 55,
+  "overlay_max_w": 760,
+  "overlay_scale": 0.9
 }

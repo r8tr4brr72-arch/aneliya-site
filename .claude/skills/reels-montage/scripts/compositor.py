@@ -463,7 +463,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             ws = [p[1] + part_size(p)[0] for p in b["parts"]]
             hs = [(p[2] or 0) + part_size(p)[1] for p in b["parts"]]
             b["w"], b["h"] = max(ws), max(hs)
-            b["fit"] = min(1.0, MAX_W / b["w"]) if b["w"] else 1.0   # shrink wide blocks to screen width
+            max_w = int(style.get("overlay_max_w", MAX_W)) if layout == "overlay" else MAX_W
+            b["fit"] = min(1.0, max_w / b["w"]) if b["w"] else 1.0   # shrink wide blocks to screen width
             laid.append(b)
         gap = sst.get("scene_gap", 30)
         total = sum(b["h"] * b["fit"] for b in laid) + gap * max(0, len(laid) - 1)
@@ -479,6 +480,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                                "none" if on_cut and p[3] == starts[0] and p[6] is None else p[4], *p[5:]) for p in b["parts"]]
         avail = bottom - top
         scale = min(1.0, avail / total) if total else 1.0
+        if layout == "overlay":   # editorial: inserts a little smaller than the free space, in proportion to the face
+            scale *= float(style.get("overlay_scale", 1.0))
         y = top + (avail - total * scale) / 2 if sst.get("scene_valign", "center") == "center" else top
         for b in laid:
             k = scale * b["fit"]

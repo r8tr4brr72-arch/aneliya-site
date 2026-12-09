@@ -450,6 +450,12 @@ def build_sfx_track(events: list[tuple[float, str]], dur: float, volume: float, 
         f = SFX_DIR / name
         if not f.exists():
             continue
+        if name not in cache and f.suffix.lower() != ".wav":   # own sound in mp3/m4a/ogg: convert once with ffmpeg
+            conv = SFX_DIR / "_converted" / (f.stem + ".wav")
+            if not conv.exists():
+                conv.parent.mkdir(exist_ok=True)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(f), "-ar", str(sr), "-ac", "2", str(conv)], check=True)
+            f = conv
         if name not in cache:
             with wave.open(str(f), "rb") as w:
                 data = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").reshape(-1, w.getnchannels())
@@ -647,6 +653,11 @@ def main():
     if not plan.get("video"):
         plan["video"] = str(video)
     style = load_style(plan.get("style"))
+    if plan.get("sfx_map"):        # swap appearance sounds for this video (e.g. softer, natural ones)
+        style["sfx"] = {**style["sfx"], **plan["sfx_map"]}
+    for k in ("sfx_volume", "overlay_max_w", "overlay_scale"):
+        if plan.get(k) is not None:
+            style[k] = plan[k]
     if plan.get("split_crop_y") is not None:   # where the top half of the frame starts in split scenes (move it to the face)
         style["split_crop_y"] = int(plan["split_crop_y"])
     info = probe(video)
