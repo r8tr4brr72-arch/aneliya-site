@@ -168,6 +168,6 @@ if __name__ == "__main__":
     write("pop.wav", pop())
     write("whoosh.wav", whoosh())
     write("click.wav", click())
-    for fn in (paper, wood, kalimba, drop, breath, chime):
+    for fn in (wood, kalimba, drop, breath, chime):   # paper — убран по просьбе Анелии
         write(f"{fn.__name__}.wav", fn())
     print("ok:", ", ".join(p.name for p in SFX_DIR.glob("*.wav")))
