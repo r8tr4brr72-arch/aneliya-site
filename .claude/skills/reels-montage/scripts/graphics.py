@@ -386,12 +386,12 @@ def cta_final_min(style: dict, title: str, keyword: str, subtitle: str):
     H = 70 + 40 + 30 + ka + kd + 30 + len(sl) * 56 + 70
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle([0, 0, W - 1, H - 1], radius=26, fill=_rgba(style["accent"], 245))
+    d.rounded_rectangle([0, 0, W - 1, H - 1], radius=26, fill=_rgba(style.get("cta_bg", style["accent"]), 245))
     cream = _rgba(style["text"])
     y = 70
     _spaced(d, W / 2, y, title.upper(), fl, _rgba(style["text"], 200), 9)
     y += 40 + 30
-    d.text(((W - fk.getlength(keyword)) / 2, y), keyword, font=fk, fill=cream)
+    d.text(((W - fk.getlength(keyword)) / 2, y), keyword, font=fk, fill=_rgba(style.get("cta_key_color", style["text"])))
     y += ka + kd + 10
     d.line([(W / 2 - 60, y), (W / 2 + 60, y)], fill=_rgba(style["text"], 170), width=2)
     y += 26
