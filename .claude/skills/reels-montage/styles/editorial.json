@@ -126,5 +126,7 @@
   "sfx_draw": "felt.wav",
   "cta_in_headroom": true,
   "cta_scale": 0.8,
-  "sub_below_max": 1600
+  "sub_below_max": 1600,
+  "cta_bg": "#4A1420",
+  "cta_key_color": "#D4804E"
 }

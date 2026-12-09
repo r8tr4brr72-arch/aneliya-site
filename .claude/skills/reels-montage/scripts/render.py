@@ -693,7 +693,7 @@ def main():
     style = load_style(plan.get("style"))
     if plan.get("sfx_map"):        # swap appearance sounds for this video (e.g. softer, natural ones)
         style["sfx"] = {**style["sfx"], **plan["sfx_map"]}
-    for k in ("sfx_volume", "sfx_min_gap", "sfx_draw", "overlay_max_w", "overlay_scale"):
+    for k in ("sfx_volume", "sfx_min_gap", "sfx_draw", "overlay_max_w", "overlay_scale", "cta_bg", "cta_key_color"):
         if plan.get(k) is not None:
             style[k] = plan[k]
     if plan.get("split_crop_y") is not None:   # where the top half of the frame starts in split scenes (move it to the face)

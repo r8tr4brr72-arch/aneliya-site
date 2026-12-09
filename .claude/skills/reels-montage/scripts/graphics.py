@@ -1,6 +1,7 @@
 """PNG overlays (headers, cards, CTA funnel) drawn with Pillow."""
 from __future__ import annotations
 
+import re
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from common import FONTS_DIR, hex_rgb
@@ -19,7 +20,7 @@ def wrap(text: str, f: ImageFont.FreeTypeFont, max_w: int) -> list[str]:
     lines: list[str] = []
     for para in str(text).split("\n"):
         cur = ""
-        for word in para.split():
+        for word in [w for w in para.split(" ") if w]:   # a non-breaking space keeps «30 минут» together
             test = f"{cur} {word}".strip()
             if f.getlength(test) <= max_w or not cur:
                 cur = test
@@ -382,6 +383,7 @@ def cta_final_min(style: dict, title: str, keyword: str, subtitle: str):
     fk = font(style, "title", 132)
     fs = font(style, "body", 40)
     ka, kd = fk.getmetrics()
+    subtitle = re.sub(r"(\d+) ", "\\1\u00a0", subtitle or "")   # «30 минут» never breaks apart
     sl = wrap(subtitle, fs, W - 120) if subtitle else []
     H = 70 + 40 + 30 + ka + kd + 30 + len(sl) * 56 + 70
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
