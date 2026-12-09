@@ -75,9 +75,9 @@
     "color": "#1A0F0C"
   },
   "grade": {
-    "name": "лёгкое затемнение",
-    "exposure_target": 126,
-    "look": "eq=contrast=1.03:saturation=0.9:brightness=0.005,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0.01 0.25/0.235 0.5/0.495 0.75/0.765 1/0.975',vignette=angle=0.38,noise=alls=3:allf=t"
+    "exposure_target": 114,
+    "look": "eq=contrast=1.09:saturation=0.97:brightness=-0.01,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.205 0.5/0.47 0.75/0.75 1/0.97',vignette=angle=0.42,noise=alls=3:allf=t",
+    "name": "глубже"
   },
   "force_layout": {
     "top": "overlay",
@@ -135,5 +135,16 @@
     "bell.wav": 0.14,
     "pencil.wav": 0.14,
     "felt.wav": 0.5
+  },
+  "grade_options": {
+    "лёгкое затемнение": {
+      "name": "лёгкое затемнение",
+      "exposure_target": 126,
+      "look": "eq=contrast=1.03:saturation=0.9:brightness=0.005,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0.01 0.25/0.235 0.5/0.495 0.75/0.765 1/0.975',vignette=angle=0.38,noise=alls=3:allf=t"
+    },
+    "ещё глубже": {
+      "exposure_target": 104,
+      "look": "eq=contrast=1.14:saturation=1.0:brightness=-0.02,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.185 0.5/0.45 0.75/0.74 1/0.96',vignette=angle=0.48,noise=alls=3:allf=t"
+    }
   }
 }
