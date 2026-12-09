@@ -40,9 +40,9 @@
     "card": "wood.wav",
     "cta": "chime.wav",
     "bar": null,
-    "pill": "wood.wav",
+    "pill": "bell.wav",
     "title": "wood.wav",
-    "strike": null,
+    "strike": "pencil.wav",
     "counter": "counter.wav",
     "sticker": "wood.wav",
     "scene": null,
@@ -121,12 +121,19 @@
   "sfx_gain": {
     "felt.wav": 0.55,
     "chime.wav": 0.75,
-    "swish.wav": 0.7
+    "swish.wav": 0.7,
+    "bell.wav": 0.6,
+    "pencil.wav": 0.9
   },
   "sfx_draw": "felt.wav",
   "cta_in_headroom": true,
   "cta_scale": 0.8,
   "sub_below_max": 1600,
   "cta_bg": "#4A1420",
-  "cta_key_color": "#D4804E"
+  "cta_key_color": "#D4804E",
+  "sfx_gap_by_sound": {
+    "bell.wav": 0.14,
+    "pencil.wav": 0.14,
+    "felt.wav": 0.5
+  }
 }

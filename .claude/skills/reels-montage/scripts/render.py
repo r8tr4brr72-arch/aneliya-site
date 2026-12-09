@@ -445,7 +445,7 @@ def audio_envelope(body: Path, fps: int):
 
 # ---------------------------------------------------------------- 3. sound effects track
 def thin_sfx(events: list[tuple[float, str]], gap: float, priority: dict | None = None,
-             once: tuple = ()) -> list[tuple[float, str]]:
+             once: tuple = (), gap_by: dict | None = None) -> list[tuple[float, str]]:
     """One sound per moment: when several inserts appear together (card + pill + title, chapter + final card),
     only the most important plays and the next sound waits at least `gap` seconds.
     Sounds listed in `once` (the final chime) play only once per video."""
@@ -455,7 +455,8 @@ def thin_sfx(events: list[tuple[float, str]], gap: float, priority: dict | None 
     for t, name in order:
         if name in once and any(n == name for _, n in kept):
             continue
-        if all(abs(t - kt) >= gap for kt, _ in kept):
+        g = (gap_by or {})   # list pills and strike-throughs keep their own quick rhythm (one sound each)
+        if all(abs(t - kt) >= min(g.get(name, gap), g.get(kn, gap)) for kt, kn in kept):
             kept.append((t, name))
     return sorted(kept)
 
@@ -615,9 +616,14 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
         if snd:
             frm = float(b.get("from", 0))
             events += [(b["s0"] + float(m) - frm, snd) for m in marks if 0 <= float(m) - frm < b["d"] - 0.2]
+    if __import__("os").environ.get("SFX_DEBUG"):
+        print("  (все звуки до прореживания: " + ", ".join(f"{t:.2f} {Path(n).stem}" for t, n in sorted(events)) + ")")
     gap = float(plan.get("sfx_min_gap", style.get("sfx_min_gap", 0)))
     if gap:
-        events = thin_sfx(events, gap, style.get("sfx_priority"), tuple(style.get("sfx_once", ())))
+        events = thin_sfx(events, gap, style.get("sfx_priority"), tuple(style.get("sfx_once", ())),
+                          style.get("sfx_gap_by_sound"))
+    if plan.get("sfx", True) and events:   # the timeline of sounds, for the report to Anelia
+        print("Звуки: " + ", ".join(f"{t:.1f} {Path(n).stem}" for t, n in sorted(events)))
     if plan.get("sfx", True) and build_sfx_track(events, dur, style["sfx_volume"], wd / "sfx.wav",
                                                  style.get("sfx_gain")):
         inputs += ["-i", "sfx.wav"]

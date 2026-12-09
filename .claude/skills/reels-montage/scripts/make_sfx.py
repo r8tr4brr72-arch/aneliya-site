@@ -169,6 +169,24 @@ def brush() -> np.ndarray:
     return _lp(noise, 380 + 520 * np.sin(np.pi * t / t[-1])) * np.sin(np.pi * t / t[-1]) ** 3 * 0.8
 
 
+def pencil() -> np.ndarray:
+    """A pencil line drawn across a word: short dry scratch that rises and fades — for strike-throughs."""
+    n = int(SR * 0.3)
+    t = np.arange(n) / SR
+    rng = np.random.default_rng(31)
+    grain = rng.standard_normal(n) * (0.6 + 0.4 * np.sin(2 * np.pi * 38 * t) ** 2)   # paper tooth
+    x = _lp(grain, 4200) - _lp(grain, 1500)
+    env = np.minimum(1, t * 60) * np.exp(-((t - 0.12) / 0.12) ** 2)
+    return x * env * 1.4
+
+
+def bell() -> np.ndarray:
+    """Tiny soft bell for list pills appearing one by one: short, round, not piercing."""
+    t = np.arange(int(SR * 0.45)) / SR
+    tone = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, a, d in ((1318, 1.0, 11), (2637, 0.18, 20), (3520, 0.06, 28)))
+    return tone * np.minimum(1, t * 700) * 0.5
+
+
 def chime() -> np.ndarray:
     """Tiny bamboo-like chime, very soft, for final cards."""
     t = np.arange(int(SR * 0.9)) / SR
@@ -184,6 +202,6 @@ if __name__ == "__main__":
     write("pop.wav", pop())
     write("whoosh.wav", whoosh())
     write("click.wav", click())
-    for fn in (wood, kalimba, drop, breath, chime, felt, brush):   # paper — убран по просьбе Анелии
+    for fn in (wood, kalimba, drop, breath, chime, felt, brush, pencil, bell):   # paper — убран по просьбе Анелии
         write(f"{fn.__name__}.wav", fn())
     print("ok:", ", ".join(p.name for p in SFX_DIR.glob("*.wav")))
