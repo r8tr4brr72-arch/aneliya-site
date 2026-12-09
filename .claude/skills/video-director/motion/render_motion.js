@@ -1,5 +1,5 @@
 // Renders an HTML motion scene to MP4, frame by frame (deterministic: no real-time playback).
-// The scene must define  window.SCENE = {w, h, fps, dur}  and  window.render(t)  (t in seconds).
+// The scene must define  window.SCENE = {w, h, fps, dur[, marks]}  and  window.render(t)  (t in seconds).
 // Usage: node render_motion.js scenes/hook.html out.mp4 [--param key=value ...]
 // Params reach the scene as URL query (?key=value), e.g. --param title="Я сделала сайт".
 const { chromium } = require('playwright');
@@ -31,5 +31,9 @@ const path = require('path');
   ff.stdin.end();
   await new Promise((r) => ff.on('close', r));
   await browser.close();
+  if (Array.isArray(S.marks) && S.marks.length) {   // when elements appear: the montage puts a soft sound on each
+    require('fs').writeFileSync(out.replace(/\.[^.]+$/, '') + '.marks.json', JSON.stringify(S.marks.map((t) => +(+t).toFixed(2))));
+    console.log(`  звуковые метки: ${S.marks.length} -> ${out.replace(/\.[^.]+$/, '')}.marks.json`);
+  }
   console.log(`\nГОТОВО: ${out}  (${S.dur} c, ${n} кадров)`);
 })();

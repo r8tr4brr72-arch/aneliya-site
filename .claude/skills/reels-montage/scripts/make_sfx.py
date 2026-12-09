@@ -153,6 +153,22 @@ def breath() -> np.ndarray:
     return x * np.sin(np.pi * t / t[-1]) ** 2
 
 
+def felt() -> np.ndarray:
+    """Felt-piano note: muffled, warm, no click — for drawn elements appearing (very soft)."""
+    t = np.arange(int(SR * 0.6)) / SR
+    f = 392.0
+    tone = sum(a * np.sin(2 * np.pi * f * k * t) * np.exp(-t * d) for k, a, d in ((1, 1.0, 7), (2, 0.28, 12), (3, 0.08, 18)))
+    return _lp(tone * (1 - np.exp(-t * 160)), 1800) * 0.55
+
+
+def brush() -> np.ndarray:
+    """A brush stroke on paper: a short, very soft, dark swell of air."""
+    n = int(SR * 0.32)
+    t = np.arange(n) / SR
+    noise = np.random.default_rng(23).standard_normal(n)
+    return _lp(noise, 380 + 520 * np.sin(np.pi * t / t[-1])) * np.sin(np.pi * t / t[-1]) ** 3 * 0.8
+
+
 def chime() -> np.ndarray:
     """Tiny bamboo-like chime, very soft, for final cards."""
     t = np.arange(int(SR * 0.9)) / SR
@@ -168,6 +184,6 @@ if __name__ == "__main__":
     write("pop.wav", pop())
     write("whoosh.wav", whoosh())
     write("click.wav", click())
-    for fn in (wood, kalimba, drop, breath, chime):   # paper — убран по просьбе Анелии
+    for fn in (wood, kalimba, drop, breath, chime, felt, brush):   # paper — убран по просьбе Анелии
         write(f"{fn.__name__}.wav", fn())
     print("ok:", ", ".join(p.name for p in SFX_DIR.glob("*.wav")))

@@ -34,7 +34,7 @@
   "flow_size": 58,
   "pill_variant": "dark",
   "zoom_punch": 1.0,
-  "sfx_volume": 0.22,
+  "sfx_volume": 0.15,
   "sfx": {
     "header": "swish.wav",
     "card": "wood.wav",
@@ -42,10 +42,11 @@
     "bar": null,
     "pill": "wood.wav",
     "title": "wood.wav",
-    "strike": "swish.wav",
+    "strike": null,
     "counter": "counter.wav",
     "sticker": "wood.wav",
-    "scene": null
+    "scene": null,
+    "chapter": "swish.wav"
   },
   "music_volume": 0.08,
   "placeholder": "#E6DED2",
@@ -106,7 +107,24 @@
   },
   "ig_right_edge": 920,
   "sub_below_k": 1.02,
-  "sub_below_pad": 55,
+  "sub_below_pad": 190,
   "overlay_max_w": 760,
-  "overlay_scale": 0.9
+  "overlay_scale": 0.9,
+  "sfx_min_gap": 1.5,
+  "sfx_priority": {
+    "chime.wav": 3,
+    "swish.wav": 2
+  },
+  "sfx_once": [
+    "chime.wav"
+  ],
+  "sfx_gain": {
+    "felt.wav": 0.55,
+    "chime.wav": 0.75,
+    "swish.wav": 0.7
+  },
+  "sfx_draw": "felt.wav",
+  "cta_in_headroom": true,
+  "cta_scale": 0.8,
+  "sub_below_max": 1600
 }

@@ -49,6 +49,8 @@ const LAYERS = [
   {reveal: 'bloom', at: [cx + 290, cy + 120], r: 420, t: [3.4, 4.2], draw() { brush.noStroke(); brush.fillBleed(0.22); brush.fillTexture(0.4, 0.5);
       leaves.forEach(([x, y, a], i) => { brush.fill(i % 2 ? OLIVE : OLIVE2, 190); brush.polygon(leafPoly(x, y, a)); }); }},
 ];
+// soft sound marks: the moment each new element starts to appear (render_motion.js writes them next to the mp4)
+window.SCENE.marks = LAYERS.map(L => L.t[0]).filter(t => t > 0.05).filter((t, i, a) => i === 0 || t - a[i - 1] >= 0.45);
 
 // ---------------------------------------------------------------- paint every stage once (each layer dries)
 const host = document.createElement('div'); host.className = 'brushhost'; document.body.appendChild(host);

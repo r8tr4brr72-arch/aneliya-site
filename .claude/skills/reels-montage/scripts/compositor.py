@@ -633,7 +633,7 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
         def cfn(lt, ch=ch, cd=cd):
             return g.chapter_frame(style, ch.get("num", ""), ch.get("title", ""), lt, cd)
         comp.hide_sub_intervals.append((s0, min(s0 + cd, video_end)))
-        comp.add(Element(None, 0, 0, s0, min(s0 + cd, video_end), "none", sfx=(style["sfx"].get("header") if plan.get("sfx", True) else None),
+        comp.add(Element(None, 0, 0, s0, min(s0 + cd, video_end), "none", sfx=(style["sfx"].get("chapter", style["sfx"].get("header")) if plan.get("sfx", True) else None),
                          z=40, dynamic=cfn, dyn_dur=cd, hold_to_end=True))
 
     heads = sorted(plan.get("headers", []), key=lambda h: h["at"])
@@ -659,5 +659,17 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
         if cta.get("bar_text"):
             add(bar_fn(style, cta["bar_text"]), float(cta.get("bar_from", 3.0)), final_s, "bar", "slide")
         if final_s < video_end:
-            add(final_fn(style, cta.get("title", ""), cta["keyword"], cta.get("subtitle", "")),
-                final_s, video_end, "cta", z=30)
+            fin = final_fn(style, cta.get("title", ""), cta["keyword"], cta.get("subtitle", ""))
+            face = style.get("face")
+            if style.get("cta_in_headroom") and face:   # editorial: the final card sits above the head, never on the face
+                im, _, _ = fin
+                top = int(style.get("overlay_top", 250))
+                bottom = int(face[1] - face[3] * 0.3 - 40)
+                k = min(float(style.get("cta_scale", 0.8)), max(bottom - top, 1) / im.height)
+                k = max(k, 0.5)
+                im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+                fin = (im, (style["width"] - im.width) // 2, top)
+                for el in comp.els:   # the headroom belongs to the final card: scene cards end where it starts
+                    if el.z < 30 and el.start < final_s < el.end and el.y is not None and el.y < bottom:
+                        el.end, el.hold_to_end = final_s, False
+            add(fin, final_s, video_end, "cta", z=30)

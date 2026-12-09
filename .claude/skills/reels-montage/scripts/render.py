@@ -145,7 +145,9 @@ def place_subtitles(style: dict, face) -> str:
     top_limit = style.get("header_y", 240) + 150          # below the header
     above = y - int(h * 0.35) - 110                         # above the hair line, centre of a 2-line block
     below = y + int(h * style.get("sub_below_k", 1.25)) + int(style.get("sub_below_pad", 120))   # under the chin / on the chest
-    if style.get("sub_pref") == "below" and below <= 1560:   # editorial: captions on the chest, headroom for inserts
+    if style.get("sub_pref") == "below" and below > style.get("sub_below_max", 1560):   # too low for the IG caption zone
+        below = int(style.get("sub_below_max", 1560))
+    if style.get("sub_pref") == "below" and below <= style.get("sub_below_max", 1560):   # editorial: captions on the chest, headroom for inserts
         style["sub_y"] = below
         style.pop("sub_y_alt", None)
         return f"под подбородком (y={below})"
@@ -442,10 +444,28 @@ def audio_envelope(body: Path, fps: int):
 
 
 # ---------------------------------------------------------------- 3. sound effects track
-def build_sfx_track(events: list[tuple[float, str]], dur: float, volume: float, path: Path) -> bool:
+def thin_sfx(events: list[tuple[float, str]], gap: float, priority: dict | None = None,
+             once: tuple = ()) -> list[tuple[float, str]]:
+    """One sound per moment: when several inserts appear together (card + pill + title, chapter + final card),
+    only the most important plays and the next sound waits at least `gap` seconds.
+    Sounds listed in `once` (the final chime) play only once per video."""
+    pr = priority or {}
+    order = sorted(events, key=lambda e: (-pr.get(e[1], 1), e[0]))
+    kept: list[tuple[float, str]] = []
+    for t, name in order:
+        if name in once and any(n == name for _, n in kept):
+            continue
+        if all(abs(t - kt) >= gap for kt, _ in kept):
+            kept.append((t, name))
+    return sorted(kept)
+
+
+def build_sfx_track(events: list[tuple[float, str]], dur: float, volume: float, path: Path,
+                    gains: dict | None = None) -> bool:
     sr = 48000
     track = np.zeros((int(dur * sr) + sr, 2), dtype=np.float32)
     cache, used = {}, 0
+    gains = gains or {}
     for t, name in events:
         f = SFX_DIR / name
         if not f.exists():
@@ -466,7 +486,7 @@ def build_sfx_track(events: list[tuple[float, str]], dur: float, volume: float, 
         i = int(max(t, 0) * sr)
         n = min(len(clip), len(track) - i)
         if n > 0:
-            track[i:i + n] += clip[:n] * volume
+            track[i:i + n] += clip[:n] * volume * float(gains.get(name, 1.0))
             used += 1
     if not used:
         return False
@@ -581,7 +601,25 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
 
     fg.append("[0:a]asplit=2[voice][sc]")
     mix = ["[voice]"]
-    if plan.get("sfx", True) and build_sfx_track(comp.sfx_events(), dur, style["sfx_volume"], wd / "sfx.wav"):
+    events = list(comp.sfx_events())
+    draw_snd = style.get("sfx_draw")   # soft sound on each element of a drawn insert as it appears
+    for b in plan.get("_broll_out", []):
+        snd = b.get("sfx", draw_snd)
+        marks = b.get("sfx_marks")
+        if marks is None:   # render_motion.js leaves <insert>.marks.json next to a drawn scene
+            bp = Path(b["file"])
+            if not bp.is_absolute():
+                bp = (Path(plan["video"]).parent / bp).resolve()
+            mj = bp.with_suffix(".marks.json")
+            marks = json.loads(mj.read_text(encoding="utf-8")) if mj.exists() else []
+        if snd:
+            frm = float(b.get("from", 0))
+            events += [(b["s0"] + float(m) - frm, snd) for m in marks if 0 <= float(m) - frm < b["d"] - 0.2]
+    gap = float(plan.get("sfx_min_gap", style.get("sfx_min_gap", 0)))
+    if gap:
+        events = thin_sfx(events, gap, style.get("sfx_priority"), tuple(style.get("sfx_once", ())))
+    if plan.get("sfx", True) and build_sfx_track(events, dur, style["sfx_volume"], wd / "sfx.wav",
+                                                 style.get("sfx_gain")):
         inputs += ["-i", "sfx.wav"]
         fg.append(f"[{n_in}:a]aresample=48000[sfx]")
         mix.append("[sfx]")
@@ -655,7 +693,7 @@ def main():
     style = load_style(plan.get("style"))
     if plan.get("sfx_map"):        # swap appearance sounds for this video (e.g. softer, natural ones)
         style["sfx"] = {**style["sfx"], **plan["sfx_map"]}
-    for k in ("sfx_volume", "overlay_max_w", "overlay_scale"):
+    for k in ("sfx_volume", "sfx_min_gap", "sfx_draw", "overlay_max_w", "overlay_scale"):
         if plan.get(k) is not None:
             style[k] = plan[k]
     if plan.get("split_crop_y") is not None:   # where the top half of the frame starts in split scenes (move it to the face)
