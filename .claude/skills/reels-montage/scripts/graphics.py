@@ -333,6 +333,20 @@ def _soft_shadow(im: Image.Image, blur: int = 10, alpha: float = 0.55) -> Image.
     return out
 
 
+def word_on_video(style: dict, text: str, size: int = 170) -> Image.Image:
+    """One word over the footage, no plate: serif italic, cream, soft dark shadow (e.g. «Ойран» above the head)."""
+    f = font(style, "title", size)
+    im = _text_img(text, f, _rgba(style.get("word_color", "#F0E4CE")), max_w=1000)
+    sh = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    sh.putalpha(im.split()[3].point(lambda v: int(v * 0.6)))
+    pad = 40
+    out = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0))
+    out.alpha_composite(sh, (pad + 3, pad + 8))
+    out = out.filter(ImageFilter.GaussianBlur(12))
+    out.alpha_composite(im, (pad, pad))
+    return out
+
+
 def header_caps(style: dict, text: str):
     """Small spaced capitals + thin rule, cream, on the video (no plate)."""
     f = font(style, "label", style.get("header_size", 30))

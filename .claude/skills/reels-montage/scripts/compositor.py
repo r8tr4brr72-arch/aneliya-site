@@ -333,7 +333,9 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                     if hs < s1 and he > s0:
                         top = max(top, int(style.get("header_y", 240)) + int(style.get("header_clear", 70))
                                   + int(style.get("overlay_card_pad", 0)))
-                gap = 40 + (int(style.get("overlay_card_pad", 0)) if style.get("overlay_card") else 0)   # the card's padding must clear the hair too
+                if plain:   # no card: no card padding to clear, the words may start higher
+                    top = int(style.get("overlay_top_plain", top - 60))
+                gap = 40 + (int(style.get("overlay_card_pad", 0)) if style.get("overlay_card") and not plain else 0)   # the card's padding must clear the hair too
                 bottom = int(min(style.get("overlay_bottom_max", 1000), face[1] - face[3] * 0.3 - gap))
                 min_h = int(style.get("overlay_min_h", 0))
                 tight = bool(min_h) and bottom - top < min_h
@@ -458,6 +460,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                 parts.append((None, 0, 0, at, "fade", sfx.get("counter"), (dyn, dur)))
             else:
                 continue
+            if parts and it.get("anim"):   # e.g. "none": the hook is fully on screen from its first frame, no entrance
+                parts = [(p[0], p[1], p[2], p[3], it["anim"], *p[5:]) for p in parts]
             if parts:
                 blocks.append({"parts": parts, "at": at})
 
@@ -478,7 +482,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             laid.append(b)
         gap = sst.get("scene_gap", 30)
         total = sum(b["h"] * b["fit"] for b in laid) + gap * max(0, len(laid) - 1)
-        if layout == "overlay" and style.get("overlay_card") and style.get("overlay_items_together", True) and laid:
+        if layout == "overlay" and style.get("overlay_card") and style.get("overlay_items_together", True) and sc.get("together", True) and laid:
             # editorial rule: the card never hangs half-empty — every insert on it arrives with the first one,
             # in a quick cascade (0.15 s apart) instead of waiting for its word
             starts = sorted({p[3] for b in laid for p in b["parts"]})
@@ -490,7 +494,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                                "none" if on_cut and p[3] == starts[0] and p[6] is None else p[4], *p[5:]) for p in b["parts"]]
         avail = bottom - top
         scale = min(1.0, avail / total) if total else 1.0
-        if layout == "overlay" and not (face and style.get("overlay_auto") and tight):
+        if layout == "overlay" and not plain and not (face and style.get("overlay_auto") and tight):
             scale *= float(style.get("overlay_scale", 1.0))   # editorial: a little smaller than ample free space
         y = top + (avail - total * scale) / 2 if sst.get("scene_valign", "center") == "center" else top
         for b in laid:
@@ -733,6 +737,12 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
         x = int(st.get("x", 0.78) * style["width"] - im.width / 2)
         y = int(st.get("y", 0.30) * style["height"] - im.height / 2)
         add((im, x, y), s, min(s + float(st.get("dur", 1.6)), video_end), "sticker", z=25)
+    for wd in plan.get("words", []):   # a single word straight on the video (no plate): big serif italic, cream, soft shadow
+        s = tl.map(wd["at"])
+        im = g.word_on_video(style, wd["text"], int(wd.get("size", 170)))
+        x = int(float(wd.get("x", 0.5)) * style["width"] - im.width / 2)
+        y = int(wd.get("y", 360)) - im.height // 2
+        comp.add(Element(im, x, y, s, min(s + float(wd.get("dur", 1.8)), final_s), "fade", sfx=None, z=7, anim_dur=0.8))
     if cta.get("keyword"):
         if cta.get("bar_text"):
             add(bar_fn(style, cta["bar_text"]), float(cta.get("bar_from", 3.0)), final_s, "bar", "slide")
