@@ -673,12 +673,22 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
                                  f"или в папку *_montage и пересобери (видео без стикера не собираю)")
             H, W = style["height"], style["width"]
             face = style.get("face")
-            h = int(st.get("size", 560))
+            h = int(st.get("size", style.get("sticker_size", 560)))
             im = g.picture_sticker(style, str(f), h, float(st.get("rotate", -4 if st.get("side") != "left" else 4)))
             if "x" in st and "y" in st:
                 x = int(st["x"] * W - im.width / 2)
                 y = int(st["y"] * H - im.height / 2)
-            elif face and st.get("place", "top") == "top" and \
+            elif face and st.get("place", style.get("sticker_place", "top")) == "right":
+                fx, fy, fw, fh = face   # right of the head, level with it: may lie over the hair, never the face
+                room_w = W - (fx + fw * float(style.get("sticker_face_clear", 1.08))) + 24
+                top_y = int(style.get("overlay_top_min", 190))
+                room_h = int(fy + fh * 0.75 - top_y)
+                k = min(room_w / im.width, room_h / im.height, 1.0)
+                if k < 1:
+                    im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+                x = int(W - im.width + 18)
+                y = int(max(top_y, min(fy + fh * 0.35 - im.height / 2, fy + fh * 0.75 - im.height)))
+            elif face and st.get("place", style.get("sticker_place", "top")) == "top" and \
                     face[1] - face[3] * 0.06 - 30 - int(style.get("overlay_top_min", 190)) >= 300:
                 fx, fy, fw, fh = face   # in the headroom above the head, where the cards live (no card at that moment)
                 top = int(style.get("overlay_top", 250))
@@ -733,8 +743,12 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
                 im, _, _ = fin
                 top = int(style.get("overlay_top", 250))
                 bottom = int(face[1] - face[3] * 0.3 - 40)
-                k = min(float(style.get("cta_scale", 0.8)), max(bottom - top, 1) / im.height)
-                k = max(k, 0.5)
+                want = float(style.get("cta_scale", 0.8))
+                if (bottom - top) / im.height < want:   # little headroom: rise to the safe top edge, may lie over the
+                    top = int(style.get("overlay_top_min", 190))   # crown of the hair — never the forehead
+                    bottom = int(face[1] - face[3] * 0.06 - 20)
+                k = min(want, max(bottom - top, 1) / im.height)
+                k = max(k, float(style.get("cta_min_scale", 0.72)))
                 im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
                 fin = (im, (style["width"] - im.width) // 2, top)
                 for el in comp.els:   # the headroom belongs to the final card: scene cards end where it starts

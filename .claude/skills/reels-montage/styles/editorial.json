@@ -149,5 +149,8 @@
   },
   "overlay_min_h": 460,
   "overlay_top_min": 190,
-  "sticker_min_h": 420
+  "sticker_min_h": 420,
+  "sticker_place": "right",
+  "sticker_size": 660,
+  "sticker_face_clear": 1.08
 }
