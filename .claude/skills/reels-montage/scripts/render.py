@@ -185,7 +185,7 @@ def grade_chain(style: dict, plan: dict, avg_luma: float | None) -> str:
         import math
         a = min(max(avg_luma / 255, 0.05), 0.95)
         gamma = math.log(a) / math.log(g["exposure_target"] / 255)
-        gamma = min(max(gamma, 0.7), 1.45)
+        gamma = min(max(gamma, 0.7), float(g.get("exposure_max_gamma", 1.45)))   # 1.0 = never brighten a dark source
         if abs(gamma - 1) > 0.03:
             parts.append(f"eq=gamma={gamma:.3f}")
     parts.append(g["look"])
