@@ -67,7 +67,7 @@
     "#3A2A20"
   ],
   "sub_split_color": "#3A2A20",
-  "hide_subs_on_final": true,
+  "hide_subs_on_final": false,
   "cta_y": 1040,
   "top_scrim": {
     "to": 480,
