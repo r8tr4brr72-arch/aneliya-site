@@ -176,10 +176,12 @@ def emoji(ch: str, size: int) -> Image.Image:
 
 
 def _text_img(text: str, f: ImageFont.FreeTypeFont, color, max_w: int | None = None, spacing: int = 6,
-              align: str = "center") -> Image.Image:
+              align: str = "center", leading: float | None = None) -> Image.Image:
     lines = wrap(text, f, max_w) if max_w else str(text).split("\n")
     asc, desc = f.getmetrics()
     lh = asc + desc
+    if leading:   # serif fonts report a tall line box: set the line step from the font size instead
+        spacing = int(f.size * leading) - lh
     w = max(1, max(int(f.getlength(line)) for line in lines))
     h = lh * len(lines) + spacing * (len(lines) - 1)
     pad = 8  # italic overhang
@@ -199,7 +201,8 @@ def _plain(style: dict, im: Image.Image) -> Image.Image:
 
 def title(style: dict, text: str, size: int | None = None, color: str | None = None) -> Image.Image:
     f = font(style, "title", size or style.get("title_size", 104))
-    return _plain(style, _text_img(text, f, _rgba(color or style["ink"]), max_w=940))
+    return _plain(style, _text_img(text, f, _rgba(color or style["ink"]), max_w=940,
+                                   leading=style.get("title_leading")))
 
 
 def body_text(style: dict, text: str, size: int | None = None, color: str | None = None) -> Image.Image:

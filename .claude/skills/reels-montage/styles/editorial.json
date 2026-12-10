@@ -152,5 +152,6 @@
   "sticker_min_h": 420,
   "sticker_place": "right",
   "sticker_size": 660,
-  "sticker_face_clear": 1.08
+  "sticker_face_clear": 1.08,
+  "title_leading": 1.02
 }
