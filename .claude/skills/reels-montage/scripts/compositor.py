@@ -690,7 +690,18 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
                 y = min(y, int(style.get("sub_y", 1450)) - 90 - im.height)   # stays above the subtitles
             else:
                 x, y = W - im.width - 30, int(H * 0.22)
-            add((im, x, y), s, min(s + float(st.get("dur", 2.5)), video_end), "sticker", z=25)
+            e = min(s + float(st.get("dur", 2.5)), video_end)
+            add((im, x, y), s, e, "sticker", z=25)
+            if st.get("petals", True):   # sakura petals drift down around the sticker (not onto the face)
+                pw, ph = im.width + 260, im.height + 90
+                px, py = max(0, x - 130), max(0, y - 60)
+                if face:
+                    ph = max(200, min(ph, int(face[1] - face[3] * 0.25) - py))
+                pd, cnt = e - s, int(st.get("petals_count", 14))
+
+                def pfn(lt, pw=pw, ph=ph, pd=pd, cnt=cnt, sd=len(comp.els)):
+                    return g.petals_frame(pw, ph, lt, pd, cnt, sd)
+                comp.add(Element(None, px, py, s, e, "none", z=26, dynamic=pfn, dyn_dur=pd))
             continue
         im = g.emoji(st["emoji"], int(st.get("size", 140)))
         x = int(st.get("x", 0.78) * style["width"] - im.width / 2)

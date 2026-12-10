@@ -650,3 +650,57 @@ def picture_sticker(style: dict, path: str, height: int, rot: float = 0.0, borde
     plate.alpha_composite(c)
     out = _shadowed(plate, radius=16, offset=9, alpha=80)
     return out.rotate(rot, resample=Image.BICUBIC, expand=True) if rot else out
+
+
+# ================================================================ falling sakura petals (around picture stickers)
+_PETALS: list = []
+
+
+def _petal_sprites() -> list:
+    """A handful of soft sakura petals: an oval with a small notch at the tip and a deeper pink base."""
+    if _PETALS:
+        return _PETALS
+    import random
+    rnd = random.Random(7)
+    for col, deep in (("#F6D3DB", "#E59AAE"), ("#F2C2CE", "#D9839A"), ("#FBE4E8", "#EDB3C1"), ("#EFB6C4", "#D27891")):
+        for size in (34, 46):
+            S = size * 4
+            im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+            d = ImageDraw.Draw(im)
+            d.ellipse([S * 0.18, S * 0.06, S * 0.82, S * 0.94], fill=_rgba(col))
+            d.ellipse([S * 0.34, S * 0.55, S * 0.66, S * 0.94], fill=_rgba(deep, 150))    # deeper pink at the base
+            d.polygon([(S * 0.42, S * 0.04), (S * 0.5, S * 0.17), (S * 0.58, S * 0.04)], fill=(0, 0, 0, 0))   # notch
+            im = im.filter(ImageFilter.GaussianBlur(S * 0.012))
+            _PETALS.append(im.resize((int(size * (0.75 + 0.1 * rnd.random())), size), Image.LANCZOS))
+    return _PETALS
+
+
+def petals_frame(w: int, h: int, lt: float, dur: float, n: int = 14, seed: int = 1) -> Image.Image:
+    """Petals drift down and sway across a w×h area; they fade in at the top and out near the bottom."""
+    import math
+    import random
+    sprites = _petal_sprites()
+    rnd = random.Random(seed)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    fade_all = min(1.0, lt / 0.35, max(0.0, (dur - lt) / 0.35))
+    for i in range(n):
+        spr = sprites[rnd.randrange(len(sprites))]
+        x0 = rnd.uniform(0.05, 0.95) * w
+        speed = rnd.uniform(110, 190)                       # px per second
+        phase = rnd.uniform(0, 1)
+        sway, wob = rnd.uniform(18, 46), rnd.uniform(1.2, 2.4)
+        spin = rnd.uniform(-90, 90)
+        y = ((phase * (h + 80) + speed * lt) % (h + 80)) - 60
+        x = x0 + sway * math.sin(wob * lt + i)
+        k = y / h
+        a = fade_all * min(1.0, (k + 0.1) / 0.2) * min(1.0, max(0.0, (1 - k) / 0.25))
+        if a <= 0.02:
+            continue
+        flip = abs(math.cos(wob * lt * 0.8 + i))            # the petal turns in the air
+        im = spr.resize((max(4, int(spr.width * (0.45 + 0.55 * flip))), spr.height), Image.BILINEAR)
+        im = im.rotate(spin * lt + i * 40, resample=Image.BICUBIC, expand=True)
+        if a < 0.99:
+            im.putalpha(im.split()[3].point(lambda v, a=a: int(v * a)))
+        out.alpha_composite(im, (int(x - im.width / 2), int(y - im.height / 2)))
+    return out
+
