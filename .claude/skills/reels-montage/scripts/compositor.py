@@ -304,9 +304,14 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
         layout = (style.get("force_layout") or {}).get(layout, layout)   # e.g. editorial: panels → inserts over the full frame
         prev_end_panel = s1 if layout in ("top", "split") else -1
         theme = sc.get("theme", "light")
-        if layout == "overlay" and style.get("overlay_card"):
+        plain = layout == "overlay" and (sc.get("card") is False or sc.get("plain"))   # words right on the video, no card
+        if layout == "overlay" and style.get("overlay_card") and not plain:
             theme = "light"     # inserts sit on the cream card: always dark ink
         sst = dict(style)
+        if plain:
+            theme = "plain"
+            sst.update(ink=style["text"], card_text=style["text"], strike=style.get("plain_strike", style["accent"]),
+                       plain_shadow=True, body_size=int(style.get("body_size", 54) * 1.35))
         if theme == "dark":   # dark panel: light ink, dark cards
             sst.update(bar_colors=[style["accent"], style["text"]], pill_bg=style.get("pill_bg_dark", style["accent"]),
                        ink=style["text"], card_text=style["text"], card_bg=style.get("card_bg_dark", "#232323"),
@@ -508,7 +513,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                                  sfx=sf, z=10, hold_to_end=s1 >= video_end - 0.01))
             y += bh + gap * scale
 
-        if layout == "overlay" and style.get("overlay_card") and laid:   # one soft card under the floating inserts
+        if layout == "overlay" and style.get("overlay_card") and laid and not plain:   # one soft card under the floating inserts
             pad = int(style.get("overlay_card_pad", 44))
             x0 = min(b["box"][0] for b in laid) - pad
             y0 = min(b["box"][1] for b in laid) - pad

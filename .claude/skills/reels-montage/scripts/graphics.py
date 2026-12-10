@@ -192,14 +192,19 @@ def _text_img(text: str, f: ImageFont.FreeTypeFont, color, max_w: int | None = N
     return im
 
 
+def _plain(style: dict, im: Image.Image) -> Image.Image:
+    """Words straight on the video (no card): a soft dark halo keeps cream text readable on any background."""
+    return _soft_shadow(im, 12, 0.75) if style.get("plain_shadow") else im
+
+
 def title(style: dict, text: str, size: int | None = None, color: str | None = None) -> Image.Image:
     f = font(style, "title", size or style.get("title_size", 104))
-    return _text_img(text, f, _rgba(color or style["ink"]), max_w=940)
+    return _plain(style, _text_img(text, f, _rgba(color or style["ink"]), max_w=940))
 
 
 def body_text(style: dict, text: str, size: int | None = None, color: str | None = None) -> Image.Image:
     f = font(style, "body", size or style.get("body_size", 54))
-    return _text_img(text, f, _rgba(color or style["ink"]), max_w=940)
+    return _plain(style, _text_img(text, f, _rgba(color or style["ink"]), max_w=940))
 
 
 def pill(style: dict, text: str, emo: str | None = None, variant: str = "dark", size: int | None = None) -> Image.Image:
