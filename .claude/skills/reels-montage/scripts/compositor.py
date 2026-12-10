@@ -651,6 +651,47 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
         add(card_fn(style, c.get("title", ""), c.get("text", "")), s, min(s + float(c.get("dur", 2.5)), final_s), "card")
     for st in plan.get("stickers", []):
         s = tl.map(st["at"])
+        if st.get("image"):   # an illustration (oiran, geisha...) cut out as a sticker beside the face
+            from pathlib import Path as _P
+            f = _P(st["image"])
+            if not f.is_absolute():
+                f = (_P(plan.get("video", ".")).parent / f).resolve()
+            if not f.exists():
+                print(f"  ! картинка-стикер не найдена: {f}")
+                continue
+            H, W = style["height"], style["width"]
+            face = style.get("face")
+            h = int(st.get("size", 560))
+            im = g.picture_sticker(style, str(f), h, float(st.get("rotate", -4 if st.get("side") != "left" else 4)))
+            if "x" in st and "y" in st:
+                x = int(st["x"] * W - im.width / 2)
+                y = int(st["y"] * H - im.height / 2)
+            elif face and st.get("place", "top") == "top" and \
+                    face[1] - face[3] * 0.3 - 40 - int(style.get("overlay_top", 250)) >= 300:
+                fx, fy, fw, fh = face   # in the headroom above the head, where the cards live (no card at that moment)
+                top = int(style.get("overlay_top", 250))
+                room_h = int(fy - fh * 0.3 - 40 - top)
+                if im.height > room_h:
+                    k = room_h / im.height
+                    im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+                x = int(W / 2 - im.width / 2)
+                y = top + (room_h - im.height) // 2
+            elif face:   # the emptier side of the face; never over the face or hair
+                fx, fy, fw, fh = face
+                left, right = fx - fw * 0.35, W - (fx + fw * 1.35)
+                side = st.get("side") or ("left" if left > right else "right")
+                room = max(left if side == "left" else right, 1)
+                if im.width > room * 1.05:   # shrink to the free space
+                    k = max(room * 1.05 / im.width, 0.45)
+                    im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+                x = int((room - im.width) / 2) if side == "left" else int(W - room + (room - im.width) / 2)
+                x = max(-20, min(x, W - im.width + 20))
+                y = int(max(style.get("overlay_top", 250), fy + fh * 0.5 - im.height / 2))
+                y = min(y, int(style.get("sub_y", 1450)) - 90 - im.height)   # stays above the subtitles
+            else:
+                x, y = W - im.width - 30, int(H * 0.22)
+            add((im, x, y), s, min(s + float(st.get("dur", 2.5)), video_end), "sticker", z=25)
+            continue
         im = g.emoji(st["emoji"], int(st.get("size", 140)))
         x = int(st.get("x", 0.78) * style["width"] - im.width / 2)
         y = int(st.get("y", 0.30) * style["height"] - im.height / 2)

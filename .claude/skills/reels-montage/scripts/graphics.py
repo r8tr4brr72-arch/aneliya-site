@@ -613,3 +613,40 @@ def overlay_card(style: dict, w: int, h: int) -> Image.Image:
                                                                    int(255 * float(style.get("overlay_card_alpha", 0.94)))))
     d.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, outline=_rgba(style["accent"], 150), width=2)
     return _shadowed(im, 26, 12, 70)
+
+
+# ================================================================ picture stickers (illustrations cut out of a light background)
+def picture_sticker(style: dict, path: str, height: int, rot: float = 0.0, border: int = 11) -> Image.Image:
+    """An illustration as a die-cut sticker: the light background connected to the edges is removed
+    (PNG with transparency is used as is), then a cream outline and a soft brand-coloured shadow."""
+    from PIL import ImageChops
+    im = Image.open(path)
+    if im.mode in ("RGBA", "LA") and im.getextrema()[-1][0] < 250:
+        cut = im.convert("RGBA")
+    else:
+        rgb = im.convert("RGB")
+        w, h = rgb.size
+        light = rgb.convert("L").point(lambda v: 255 if v > int(style.get("sticker_bg_level", 236)) else 0)
+        ff = light.copy()
+        for xy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)):
+            if ff.getpixel(xy) == 255:
+                ImageDraw.floodfill(ff, xy, 128)
+        bg = ff.point(lambda v: 255 if v == 128 else 0)
+        alpha = ImageChops.invert(bg)
+        # drop specks: anything not attached to the main figure (small islands of petals/dust)
+        alpha = alpha.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
+        cut = rgb.convert("RGBA")
+        cut.putalpha(alpha)
+    bb = cut.split()[3].point(lambda v: 255 if v > 30 else 0).getbbox()
+    cut = cut.crop(bb)
+    cut = cut.resize((max(1, round(cut.width * height / cut.height)), height), Image.LANCZOS)
+    pad = border * 2 + 4
+    c = Image.new("RGBA", (cut.width + 2 * pad, cut.height + 2 * pad), (0, 0, 0, 0))
+    c.alpha_composite(cut, (pad, pad))
+    a = c.split()[3].point(lambda v: 255 if v > 60 else 0)
+    ring = a.filter(ImageFilter.MaxFilter(border * 2 + 1)).filter(ImageFilter.GaussianBlur(1.1))
+    plate = Image.new("RGBA", c.size, _rgba(style.get("sticker_border", style.get("overlay_card_bg", "#F4F0E8"))))
+    plate.putalpha(ring)
+    plate.alpha_composite(c)
+    out = _shadowed(plate, radius=16, offset=9, alpha=80)
+    return out.rotate(rot, resample=Image.BICUBIC, expand=True) if rot else out
