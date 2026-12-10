@@ -324,7 +324,7 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
             top, bottom = style["panel_area"]
         else:
             top, bottom = style["overlay_area"]
-            face = style.get("face")
+            face, tight = style.get("face"), False
             if face and style.get("overlay_auto"):   # inserts live in the headroom, never on the face
                 top = int(style.get("overlay_top", top))
                 for h in plan.get("headers", []):   # a header on screen keeps the card below it (cream on cream vanishes)
@@ -335,6 +335,11 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                                   + int(style.get("overlay_card_pad", 0)))
                 gap = 40 + (int(style.get("overlay_card_pad", 0)) if style.get("overlay_card") else 0)   # the card's padding must clear the hair too
                 bottom = int(min(style.get("overlay_bottom_max", 1000), face[1] - face[3] * 0.3 - gap))
+                min_h = int(style.get("overlay_min_h", 0))
+                tight = bool(min_h) and bottom - top < min_h
+                if tight:   # little headroom: the card keeps a readable size — it rises to the safe top edge
+                    top = min(top, int(style.get("overlay_top_min", 190)))   # and may lie over the crown of the hair,
+                    bottom = int(max(bottom, min(top + min_h, face[1] - face[3] * 0.06 - gap)))   # never the forehead
                 if bottom - top < 260:
                     bottom = top + 260
             comp.overlay_intervals.append((s0, s1))
@@ -485,8 +490,8 @@ def build_scenes(comp: Compositor, plan: dict, style: dict, tl: Timeline, video_
                                "none" if on_cut and p[3] == starts[0] and p[6] is None else p[4], *p[5:]) for p in b["parts"]]
         avail = bottom - top
         scale = min(1.0, avail / total) if total else 1.0
-        if layout == "overlay":   # editorial: inserts a little smaller than the free space, in proportion to the face
-            scale *= float(style.get("overlay_scale", 1.0))
+        if layout == "overlay" and not (face and style.get("overlay_auto") and tight):
+            scale *= float(style.get("overlay_scale", 1.0))   # editorial: a little smaller than ample free space
         y = top + (avail - total * scale) / 2 if sst.get("scene_valign", "center") == "center" else top
         for b in laid:
             k = scale * b["fit"]
@@ -659,11 +664,13 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
         if st.get("image"):   # an illustration (oiran, geisha...) cut out as a sticker beside the face
             from pathlib import Path as _P
             f = _P(st["image"])
-            if not f.is_absolute():
-                f = (_P(plan.get("video", ".")).parent / f).resolve()
+            if not f.is_absolute():   # next to the video, in its *_montage folder, or in the current folder
+                v = _P(plan.get("video", ".") or ".")
+                cands = [v.parent / f, v.parent / (v.stem + "_montage") / f, _P.cwd() / f]
+                f = next((c.resolve() for c in cands if c.exists()), cands[0].resolve())
             if not f.exists():
-                print(f"  ! картинка-стикер не найдена: {f}")
-                continue
+                raise SystemExit(f"ОШИБКА: картинка-стикер не найдена: {f} — положи файл рядом с видео "
+                                 f"или в папку *_montage и пересобери (видео без стикера не собираю)")
             H, W = style["height"], style["width"]
             face = style.get("face")
             h = int(st.get("size", 560))
@@ -672,10 +679,13 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
                 x = int(st["x"] * W - im.width / 2)
                 y = int(st["y"] * H - im.height / 2)
             elif face and st.get("place", "top") == "top" and \
-                    face[1] - face[3] * 0.3 - 40 - int(style.get("overlay_top", 250)) >= 300:
+                    face[1] - face[3] * 0.06 - 30 - int(style.get("overlay_top_min", 190)) >= 300:
                 fx, fy, fw, fh = face   # in the headroom above the head, where the cards live (no card at that moment)
                 top = int(style.get("overlay_top", 250))
                 room_h = int(fy - fh * 0.3 - 40 - top)
+                if room_h < int(style.get("sticker_min_h", 420)):   # little headroom: rise to the safe top edge and
+                    top = int(style.get("overlay_top_min", 190))     # lie over the crown of the hair, never the forehead
+                    room_h = int(fy - fh * 0.06 - 30 - top)
                 if im.height > room_h:
                     k = room_h / im.height
                     im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
@@ -697,6 +707,7 @@ def build_overlays(comp: Compositor, plan: dict, style: dict, tl: Timeline, vide
                 x, y = W - im.width - 30, int(H * 0.22)
             e = min(s + float(st.get("dur", 2.5)), video_end)
             add((im, x, y), s, e, "sticker", z=25)
+            print(f"  Стикер: {_P(str(f)).name} {s:.2f}–{e:.2f} с, {im.width}×{im.height} в ({x}, {y})")
             if st.get("petals", True):   # sakura petals drift down around the sticker (not onto the face)
                 pw, ph = im.width + 260, im.height + 90
                 px, py = max(0, x - 130), max(0, y - 60)
