@@ -145,6 +145,10 @@
     "ещё глубже": {
       "exposure_target": 104,
       "look": "eq=contrast=1.14:saturation=1.0:brightness=-0.02,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.185 0.5/0.45 0.75/0.74 1/0.96',vignette=angle=0.48,noise=alls=3:allf=t"
+    },
+    "чуть глубже": {
+      "exposure_target": 106,
+      "look": "eq=contrast=1.12:saturation=0.97:brightness=-0.01,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.19 0.5/0.455 0.75/0.75 1/0.97',vignette=angle=0.42,noise=alls=3:allf=t"
     }
   },
   "overlay_min_h": 460,

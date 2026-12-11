@@ -175,10 +175,25 @@ def measure_luma(video: Path, duration: float, samples: int = 24) -> float:
     return sum(vals) / len(vals) if vals else 118.0
 
 
+def pick_grade(style: dict, plan: dict) -> dict | None:
+    """The style's grade; plan "grade": false turns it off, "<name>" picks one of grade_options, {...} is a custom one."""
+    pg = plan.get("grade")
+    if pg is False:
+        return None
+    if isinstance(pg, str):
+        opts = style.get("grade_options", {})
+        if pg not in opts:
+            raise SystemExit(f"ОШИБКА: нет фильтра «{pg}»; есть: {', '.join(opts)}")
+        return {**opts[pg], "name": pg}
+    if isinstance(pg, dict):
+        return pg
+    return style.get("grade")
+
+
 def grade_chain(style: dict, plan: dict, avg_luma: float | None) -> str:
     """One brand look for every video: exposure matched to a target, then the same fixed grade."""
-    g = style.get("grade")
-    if not g or plan.get("grade") is False:
+    g = pick_grade(style, plan)
+    if not g:
         return ""
     parts = []
     if avg_luma and g.get("exposure_target"):
@@ -716,9 +731,9 @@ def main():
             shutil.copy2(f, fonts / f.name)
 
     grade = ""
-    if style.get("grade") and plan.get("grade") is not False:
+    if pick_grade(style, plan):
         grade = grade_chain(style, plan, measure_luma(video, info["duration"]))
-        print(f"Цвет: фирменный фильтр «{style['grade'].get('name', style['name'])}»")
+        print(f"Цвет: фильтр «{pick_grade(style, plan).get('name', style['name'])}»")
     body = render_segments(video, keep, style, wd, args.draft, info["has_audio"], grade)
     face = face_box(body, tl.duration)
     style["face"] = face
