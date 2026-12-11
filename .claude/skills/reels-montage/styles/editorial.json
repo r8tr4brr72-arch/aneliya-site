@@ -68,6 +68,7 @@
   ],
   "sub_split_color": "#3A2A20",
   "hide_subs_on_final": false,
+  "broll_fade_out": 0.3,
   "cta_y": 1040,
   "top_scrim": {
     "to": 480,

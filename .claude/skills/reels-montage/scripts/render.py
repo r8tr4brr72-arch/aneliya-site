@@ -593,6 +593,7 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
         s0, d = b["s0"], b["d"]
         inputs += ["-ss", f"{float(b.get('from', 0)):.3f}", "-t", f"{d + 0.5:.3f}", "-i", str(bp)]
         fade = min(0.15, d / 4)
+        fade_out = min(float(b.get("fade_out", style.get("broll_fade_out", fade))), d / 2)   # soft dissolve back to the speaker
         cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
         if b.get("fit") == "contain":   # horizontal clip: whole picture over a blurred copy of itself
             fg.append(f"[{n_in}:v]fps={fps},setpts=PTS-STARTPTS,split[bra{i}][brb{i}]")
@@ -602,7 +603,7 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
         else:
             fg.append(f"[{n_in}:v]fps={fps},setpts=PTS-STARTPTS,{cover},format=yuva420p[brc{i}]")
         fg.append(f"[brc{i}]trim=duration={d:.3f},fade=t=in:st=0:d={fade:.3f}:alpha=1,"
-                  f"fade=t=out:st={d - fade:.3f}:d={fade:.3f}:alpha=1,setpts=PTS+{s0:.4f}/TB[br{i}]")
+                  f"fade=t=out:st={d - fade_out:.3f}:d={fade_out:.3f}:alpha=1,setpts=PTS+{s0:.4f}/TB[br{i}]")
         fg.append(f"{cur}[br{i}]overlay=0:0:eof_action=pass:enable='between(t,{s0:.4f},{s0 + d:.4f})'[bv{i}]")
         cur, n_in = f"[bv{i}]", n_in + 1
         if b.get("label"):
