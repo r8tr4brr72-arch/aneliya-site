@@ -157,5 +157,7 @@
   "sticker_place": "right",
   "sticker_size": 660,
   "sticker_face_clear": 1.08,
-  "title_leading": 1.02
+  "title_leading": 1.02,
+  "sharpen": "unsharp=5:5:0.8:5:5:0",
+  "final_crf": 17
 }

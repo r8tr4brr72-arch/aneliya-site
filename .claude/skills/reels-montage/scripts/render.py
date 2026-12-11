@@ -225,15 +225,17 @@ def render_segments(video: Path, keep: list[dict], style: dict, wd: Path, draft:
     for i, k in enumerate(keep):
         d = k["end"] - k["start"]
         z = style["zoom_punch"] if k.get("zoom") else 1.0
-        key = f"{video.name}|{mtime}|{k['start']:.3f}|{k['end']:.3f}|{z}|{k.get('bw')}|{draft}|{W}x{H}@{fps}|{grade}"
+        key = f"{video.name}|{mtime}|{k['start']:.3f}|{k['end']:.3f}|{z}|{k.get('bw')}|{draft}|{W}x{H}@{fps}|{grade}|{style.get('sharpen')}"
         name = f"seg_{hashlib.md5(key.encode()).hexdigest()[:12]}.mkv"
         files.append(name)
         if (segdir / name).exists():
             continue
         zw, zh = int(W * z) // 2 * 2, int(H * z) // 2 * 2
         anchor = style["zoom_anchor_y"] if z > 1 else 0.5
-        vf = (f"scale={zw}:{zh}:force_original_aspect_ratio=increase,"
+        vf = (f"scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=lanczos,"
               f"crop={W}:{H}:(iw-{W})/2:(ih-{H})*{anchor},fps={fps},setsar=1")
+        if style.get("sharpen"):   # crisper features: a gentle unsharp mask on luma only, before the grade's grain
+            vf += "," + style["sharpen"]
         vf += grade
         if k.get("bw"):
             vf += ",hue=s=0"
@@ -673,7 +675,7 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
     script.write_text(";\n".join(fg), encoding="utf-8")
     cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, ffmpeg_filter_flag(), script.name,
            "-map", "[vout]", "-map", "[aout]",
-           "-c:v", "libx264", "-preset", "ultrafast" if draft else "medium", "-crf", "28" if draft else "19",
+           "-c:v", "libx264", "-preset", "ultrafast" if draft else "medium", "-crf", "28" if draft else str(style.get("final_crf", 19)),
            "-profile:v", "high", "-r", str(fps), "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
            "-movflags", "+faststart", "-t", f"{dur:.3f}", str(out)]
     log = wd / "ffmpeg_final.log"
