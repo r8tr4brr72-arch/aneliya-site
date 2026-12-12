@@ -37,14 +37,14 @@
   "sfx_volume": 0.15,
   "sfx": {
     "header": "swish.wav",
-    "card": "wood.wav",
+    "card": "tick_soft.wav",
     "cta": "chime.wav",
     "bar": null,
-    "pill": "bell.wav",
-    "title": "wood.wav",
+    "pill": "tick_soft.wav",
+    "title": "tick_soft.wav",
     "strike": "pencil.wav",
     "counter": "counter.wav",
-    "sticker": "wood.wav",
+    "sticker": "tick_soft.wav",
     "scene": null,
     "chapter": "swish.wav"
   },
@@ -120,7 +120,8 @@
     "chime.wav": 0.75,
     "swish.wav": 0.7,
     "bell.wav": 0.6,
-    "pencil.wav": 0.9
+    "pencil.wav": 0.9,
+    "tick_soft": 1.0
   },
   "sfx_draw": "felt.wav",
   "cta_in_headroom": true,
@@ -131,7 +132,8 @@
   "sfx_gap_by_sound": {
     "bell.wav": 0.14,
     "pencil.wav": 0.14,
-    "felt.wav": 0.5
+    "felt.wav": 0.5,
+    "tick_soft": 0.14
   },
   "grade_options": {
     "лёгкое затемнение": {
