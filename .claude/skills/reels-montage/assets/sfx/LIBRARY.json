@@ -1,0 +1,112 @@
+{
+ "_как_пользоваться": "Анелия выбирает по номеру из видео «Библиотека звуков». Ставь выбранный файл в plan.json через sfx_map (ключи: header, card, title, pill, strike, sticker, counter, cta, chapter) или sfx_draw для рисованных вставок. lib_* — записи из библиотеки vidIQ; остальные синтезированы make_sfx.py.",
+ "sounds": {
+  "1": {
+   "file": "lib_whoosh_air.wav",
+   "what": "выезд: воздушный взмах"
+  },
+  "2": {
+   "file": "lib_whoosh_short.wav",
+   "what": "выезд: короткий взмах"
+  },
+  "3": {
+   "file": "lib_whoosh_med.wav",
+   "what": "выезд: длинный взмах"
+  },
+  "4": {
+   "file": "swish.wav",
+   "what": "выезд: вжух (наш)"
+  },
+  "5": {
+   "file": "breath.wav",
+   "what": "выезд: мягкое дыхание"
+  },
+  "6": {
+   "file": "lib_impact_soft.wav",
+   "what": "значимое слово: мягкий удар"
+  },
+  "7": {
+   "file": "lib_bell_short.wav",
+   "what": "значимое слово: короткий колокольчик"
+  },
+  "8": {
+   "file": "kalimba.wav",
+   "what": "значимое слово: калимба"
+  },
+  "9": {
+   "file": "drop.wav",
+   "what": "значимое слово: капля"
+  },
+  "10": {
+   "file": "tick_soft.wav",
+   "what": "перечисление: мягкий тик (утверждён)"
+  },
+  "11": {
+   "file": "lib_click_soft.wav",
+   "what": "перечисление: тихий щелчок"
+  },
+  "12": {
+   "file": "lib_pop_drop1.wav",
+   "what": "перечисление: поп-капля"
+  },
+  "13": {
+   "file": "lib_pop_drop3.wav",
+   "what": "перечисление: поп-капля 2"
+  },
+  "14": {
+   "file": "lib_type_key.wav",
+   "what": "перечисление: клавиша машинки"
+  },
+  "15": {
+   "file": "bell.wav",
+   "what": "перечисление: колокольчик"
+  },
+  "16": {
+   "file": "strike_paper4.wav",
+   "what": "рисунок: шорох бумаги"
+  },
+  "17": {
+   "file": "lib_type_draw.wav",
+   "what": "рисунок: печатная машинка"
+  },
+  "18": {
+   "file": "lib_water_draw.wav",
+   "what": "рисунок: вода (акварель)"
+  },
+  "19": {
+   "file": "felt.wav",
+   "what": "рисунок: войлочная нота"
+  },
+  "20": {
+   "file": "brush.wav",
+   "what": "рисунок: мазок кисти"
+  },
+  "21": {
+   "file": "counter.wav",
+   "what": "цифры: счётчик"
+  },
+  "22": {
+   "file": "tick_roll.wav",
+   "what": "цифры: прокрутка колёсика"
+  },
+  "23": {
+   "file": "chime.wav",
+   "what": "финал: бамбуковый звон (сейчас)"
+  },
+  "24": {
+   "file": "lib_ding_msg.wav",
+   "what": "финал: мягкое сообщение"
+  },
+  "25": {
+   "file": "lib_bell_1.wav",
+   "what": "финал: колокол"
+  }
+ },
+ "strike_options": {
+  "1": "strike_paper1.wav — лист бумаги",
+  "2": "strike_paper2.wav — быстрый взмах страницы",
+  "3": "strike_paper3.wav — перелистывание",
+  "4": "strike_paper4.wav — шорох листа",
+  "5": "strike_paper5.wav — лёгкий шорох"
+ }
+}
