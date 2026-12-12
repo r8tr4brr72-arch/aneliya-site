@@ -194,6 +194,87 @@ def chime() -> np.ndarray:
     return tone * np.minimum(1, t * 400) * 0.5
 
 
+def _bp(x, lo, hi):
+    return _lp(x, hi) - _lp(x, lo)
+
+
+def _rng(seed):
+    return np.random.default_rng(seed)
+
+
+# ---- strike-through options (2026-12-12: «как маркер», crisper than pencil)
+def strike_marker() -> np.ndarray:
+    """Felt-tip marker across a word: bright felt hiss with a faint squeak, even stroke, clean end."""
+    n = int(SR * 0.32)
+    t = np.arange(n) / SR
+    x = _bp(_rng(41).standard_normal(n), 1800, 7500)
+    squeak = 0.10 * np.sin(2 * np.pi * np.cumsum(2300 + 140 * np.sin(2 * np.pi * 9 * t)) / SR)
+    env = np.minimum(1, t * 90) * np.clip((0.30 - t) / 0.05, 0, 1) * (0.85 + 0.15 * np.sin(2 * np.pi * 23 * t))
+    return (x + squeak) * env
+
+
+def strike_zip() -> np.ndarray:
+    """A quick 'zzip' stroke: short, rising, crisp — the most energetic option."""
+    n = int(SR * 0.2)
+    t = np.arange(n) / SR
+    noise = _rng(43).standard_normal(n)
+    x = _lp(noise, 2500 + 9000 * t / 0.2) - _lp(noise, 1200 + 3000 * t / 0.2)
+    env = np.minimum(1, t * 120) * np.clip((0.2 - t) / 0.04, 0, 1)
+    return x * env
+
+
+def strike_pen() -> np.ndarray:
+    """Ballpoint pen scratched across paper: dry, grainy, a little rough."""
+    n = int(SR * 0.3)
+    t = np.arange(n) / SR
+    r = _rng(47)
+    tooth = 0.45 + 0.55 * (r.random(n // 120 + 1).repeat(120)[:n] > 0.35)
+    x = _bp(r.standard_normal(n), 3000, 9000) * tooth
+    env = np.minimum(1, t * 70) * np.clip((0.3 - t) / 0.06, 0, 1)
+    return x * env
+
+
+def strike_double() -> np.ndarray:
+    """Two quick marker strokes, 'вжик-вжик' — crossing out with emphasis."""
+    a = strike_zip()[: int(SR * 0.16)]
+    gap = np.zeros(int(SR * 0.05))
+    return np.concatenate([a, gap, a[::-1] * 0.0 + strike_zip()[: int(SR * 0.16)] * 0.8])
+
+
+# ---- fine ticks for inserts appearing (like the iPhone alarm picker)
+def _tick(freq: float, decay: float, seed: int, air: float = 0.35) -> np.ndarray:
+    n = int(SR * 0.03)
+    t = np.arange(n) / SR
+    ring = np.sin(2 * np.pi * freq * t) * np.exp(-t / decay)
+    burst = _bp(_rng(seed).standard_normal(n), 2500, 12000) * np.exp(-t / 0.0007) * air
+    return (ring + burst) * np.minimum(1, t * 20000)
+
+
+def tick_fine() -> np.ndarray:
+    """Tiny, thin picker tick — closest to the iPhone wheel."""
+    return _tick(4200, 0.0022, 51)
+
+
+def tick_soft() -> np.ndarray:
+    """Softer, rounder picker tick."""
+    return _tick(2600, 0.0035, 53, air=0.2)
+
+
+def tick_glass() -> np.ndarray:
+    """Glassy, very high tick with a short ring."""
+    return _tick(6200, 0.004, 55, air=0.25) + 0.3 * _tick(9300, 0.002, 56, air=0)
+
+
+def tick_roll() -> np.ndarray:
+    """The wheel being scrolled and settling: 4 fine ticks slowing down."""
+    one = tick_fine()
+    out = np.zeros(int(SR * 0.3))
+    for at, a in ((0.0, 1.0), (0.05, 0.85), (0.11, 0.7), (0.19, 0.55)):
+        i = int(at * SR)
+        out[i:i + one.size] += one * a
+    return out
+
+
 if __name__ == "__main__":
     write("soft_pop.wav", soft_pop())
     write("swish.wav", swish())
@@ -202,6 +283,7 @@ if __name__ == "__main__":
     write("pop.wav", pop())
     write("whoosh.wav", whoosh())
     write("click.wav", click())
-    for fn in (wood, kalimba, drop, breath, chime, felt, brush, pencil, bell):   # paper — убран по просьбе Анелии
+    for fn in (wood, kalimba, drop, breath, chime, felt, brush, pencil, bell, strike_marker, strike_zip, strike_pen,
+               strike_double, tick_fine, tick_soft, tick_glass, tick_roll):   # paper — убран по просьбе Анелии
         write(f"{fn.__name__}.wav", fn())
     print("ok:", ", ".join(p.name for p in SFX_DIR.glob("*.wav")))
