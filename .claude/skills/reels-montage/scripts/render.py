@@ -640,6 +640,18 @@ def final_pass(body: Path, comp: Compositor, splits, plan: dict, style: dict, du
     if gap:
         events = thin_sfx(events, gap, style.get("sfx_priority"), tuple(style.get("sfx_once", ())),
                           style.get("sfx_gap_by_sound"))
+    rot = {**style.get("sfx_rotate", {}), **plan.get("sfx_rotate", {})}
+    if rot:   # Anelia's favourites take turns: the 1st list item gets one sound, the 2nd the next, and so on
+        seen = {}
+        out = []
+        for t, name in sorted(events):
+            opts = rot.get(name)
+            if opts:
+                k = seen.get(name, 0)
+                seen[name] = k + 1
+                name = opts[k % len(opts)]
+            out.append((t, name))
+        events = out
     if plan.get("sfx", True) and events:   # the timeline of sounds, for the report to Anelia
         print("Звуки: " + ", ".join(f"{t:.1f} {Path(n).stem}" for t, n in sorted(events)))
     if plan.get("sfx", True) and build_sfx_track(events, dur, style["sfx_volume"], wd / "sfx.wav",
