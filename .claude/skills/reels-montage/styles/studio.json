@@ -73,11 +73,7 @@
     "alpha": 0.45,
     "color": "#1A0F0C"
   },
-  "grade": {
-    "name": "лёгкое затемнение",
-    "exposure_target": 126,
-    "look": "eq=contrast=1.03:saturation=0.9:brightness=0.005,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0.01 0.25/0.235 0.5/0.495 0.75/0.765 1/0.975',vignette=angle=0.38,noise=alls=3:allf=t"
-  },
+  "grade": false,
   "panel_dark": "#141414",
   "card_bg_dark": "#232323",
   "muted_dark": "#8C8C8C",
@@ -91,5 +87,11 @@
   "sub_side": true,
   "sub_side_size": 40,
   "strip_look": "eq=saturation=1.22:contrast=1.04:brightness=-0.01,vignette=angle=0.6",
-  "sub_side_pref": "right"
+  "sub_side_pref": "right",
+  "grade_options": {
+    "лёгкое затемнение": {
+      "exposure_target": 126,
+      "look": "eq=contrast=1.03:saturation=0.9:brightness=0.005,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0.01 0.25/0.235 0.5/0.495 0.75/0.765 1/0.975',vignette=angle=0.38,noise=alls=3:allf=t"
+    }
+  }
 }

@@ -75,11 +75,7 @@
     "alpha": 0.45,
     "color": "#1A0F0C"
   },
-  "grade": {
-    "exposure_target": 114,
-    "look": "eq=contrast=1.09:saturation=0.97:brightness=-0.01,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.205 0.5/0.47 0.75/0.75 1/0.97',vignette=angle=0.42,noise=alls=3:allf=t",
-    "name": "глубже"
-  },
+  "grade": false,
   "force_layout": {
     "top": "overlay",
     "split": "overlay"
@@ -150,6 +146,10 @@
     "чуть глубже": {
       "exposure_target": 106,
       "look": "eq=contrast=1.12:saturation=0.97:brightness=-0.01,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.19 0.5/0.455 0.75/0.75 1/0.97',vignette=angle=0.42,noise=alls=3:allf=t"
+    },
+    "глубже": {
+      "exposure_target": 114,
+      "look": "eq=contrast=1.09:saturation=0.97:brightness=-0.01,colorbalance=rs=-0.005:bs=0.015:rm=0.025:bm=-0.015:rh=0.02:bh=-0.015,curves=all='0/0 0.25/0.205 0.5/0.47 0.75/0.75 1/0.97',vignette=angle=0.42,noise=alls=3:allf=t"
     }
   },
   "overlay_min_h": 460,
@@ -159,6 +159,6 @@
   "sticker_size": 660,
   "sticker_face_clear": 1.08,
   "title_leading": 1.02,
-  "sharpen": "unsharp=5:5:0.8:5:5:0",
+  "sharpen": null,
   "final_crf": 17
 }
