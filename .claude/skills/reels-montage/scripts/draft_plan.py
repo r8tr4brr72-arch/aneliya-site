@@ -62,6 +62,10 @@ def main():
         keep.append({"id": i + 1, "start": round(s, 3), "end": round(e, 3),
                      "text": " ".join(x["w"] for x in r), "zoom": zoom, "bw": False})
         prev_end = e
+    # the video never ends abruptly: the last piece runs to the end of the recording (Anelia, 2026-12-12)
+    dur = load_json(wd / "words.json").get("duration")
+    if keep and dur and dur > keep[-1]["end"]:
+        keep[-1]["end"] = round(dur - 0.01, 3)
 
     kw = args.keyword.upper()
     plan = {
